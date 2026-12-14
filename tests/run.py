@@ -130,6 +130,41 @@ def run_html():
     check("대전 API 호출(api/duel)", lambda: _assert("'api/' + path" in html and "duel/progress" in html, "API"))
     check("카운트다운 3·2·1·출발 문구", lambda: _assert("동시에 시작!" in html and "출발!" in html, "문구"))
 
+    # ── 아이폰에서 알려 준 세 가지 문제의 회귀 방지 (구조 검사) ──
+    def one_reset_button():
+        assert html.count('id="btnRestart"') == 1, "btnRestart 가 하나가 아님"
+        assert "btnNew" not in html, "예전 '새 게임' 버튼(btnNew)이 남아 있음"
+        assert "'새 게임'" not in html, "안내창에 '새 게임' 버튼이 남아 있음"
+        # 리셋 버튼은 아래 버튼 줄(.actions) 안에 하나만, 모드 바에는 없음
+        modebar = html.split('class="modebar"', 1)[1].split("</div>", 1)[0]
+        assert "btnRestart" not in modebar, "모드 바에 리셋 버튼이 또 있음"
+        actions = html.split('class="actions"', 1)[1].split("</div>", 1)[0]
+        assert actions.count("btnRestart") == 1, "아래 버튼 줄에 리셋 버튼이 하나가 아님"
+        assert html.count("처음부터 다시 시작!") == 1, "다시 시작 토스트가 여러 군데"
+    check("리셋('처음부터') 버튼은 플레이 화면에 하나", one_reset_button)
+
+    def arrow_pad_layout():
+        assert 'class="board-slot"' in html, "판 자리(board-slot)가 없음"
+        assert "--bottom-chrome" in html, "하단 여유(--bottom-chrome) 변수가 없음"
+        assert "100dvh" in html, "화면 높이(100dvh) 기준 배치가 없음"
+        assert "function fitBoard" in html, "판 크기를 화면에 맞추는 코드가 없음"
+        # 아래 방향키도 마크업에 있어야 한다
+        assert 'data-dir="down"' in html and 'aria-label="아래로"' in html, "아래 방향키 없음"
+    check("사방향키가 한 화면에 들어오는 배치", arrow_pad_layout)
+
+    def join_code_input_kept():
+        # 로비를 다시 그릴 때 '코드로 참가' 입력줄을 닫지 않는다
+        lobby = html.split("function showLobby()", 1)[1].split("function ", 1)[0]
+        assert "el.joinRow.hidden = !S.joinOpen" in lobby, "showLobby 가 입력줄 상태를 무시함"
+        assert "el.joinRow.hidden = true" not in lobby, "showLobby 가 입력줄을 닫음"
+        assert "function keepLobby" in html, "폴링 때 화면을 그대로 두는 keepLobby 가 없음"
+        assert "function typingCode" in html, "입력 중 판별(typingCode)이 없음"
+        # 게임 단축키가 입력란 글자를 먹지 않는다
+        assert "t.tagName === 'INPUT'" in html, "키보드 단축키가 입력란을 가로챌 수 있음"
+        # 아이폰 키보드용 입력 속성
+        assert 'inputmode="text"' in html and 'enterkeyhint="go"' in html, "입력란 속성 누락"
+    check("코드 입력 중 폴링이 입력란을 건드리지 않음", join_code_input_kept)
+
     # 빌드 결과가 src 와 일치하는지
     def built_from_src():
         out = subprocess.run(

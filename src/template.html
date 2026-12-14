@@ -36,9 +36,6 @@ __STYLE__
       <button type="button" id="tabSolo" class="mtab on" role="tab" aria-selected="true">🎮 혼자 하기</button>
       <button type="button" id="tabDuel" class="mtab" role="tab" aria-selected="false">⚔️ 피클 대전</button>
     </div>
-    <button type="button" id="btnRestart" class="restart" aria-label="처음부터 다시 시작">
-      <span class="rb-ico" aria-hidden="true">🔄</span> 처음부터
-    </button>
   </div>
 
   <div class="scores">
@@ -65,7 +62,8 @@ __STYLE__
             <button type="button" class="act" id="btnJoinToggle">코드로 참가</button>
           </div>
           <div class="join-row" id="joinRow" hidden>
-            <input id="joinCode" type="text" maxlength="5" autocomplete="off" autocapitalize="characters"
+            <input id="joinCode" type="text" maxlength="5" inputmode="text" enterkeyhint="go"
+                   autocomplete="off" autocorrect="off" autocapitalize="characters"
                    spellcheck="false" placeholder="방 코드 5자리" aria-label="방 코드 5자리">
             <button type="button" class="act primary" id="btnJoin">참가</button>
           </div>
@@ -107,6 +105,7 @@ __STYLE__
       </div>
       <p class="duel-status" id="duelStatus" hidden></p>
 
+      <div class="board-slot" id="boardSlot">
       <div class="board-wrap" id="boardWrap">
         <div class="board" id="board">
           <div class="grid" id="grid"></div>
@@ -138,6 +137,7 @@ __STYLE__
           </div>
         </div>
       </div>
+      </div>
 
       <div class="pad" role="group" aria-label="방향 버튼">
         <button class="up" data-dir="up" type="button" aria-label="위로">
@@ -157,6 +157,9 @@ __STYLE__
 
       <div class="actions">
         <button class="act" id="btnUndo" type="button">↩︎ 되돌리기</button>
+        <button class="act restart" id="btnRestart" type="button" aria-label="처음부터 다시 시작">
+          <span class="rb-ico" aria-hidden="true">🔄</span> 처음부터
+        </button>
         <div class="mode" role="group" aria-label="판 크기">
           <button type="button" data-size="4" class="on" aria-pressed="true">4×4</button>
           <button type="button" data-size="5" aria-pressed="false" aria-label="5×5 쉬움" title="5×5 쉬움 모드">5×5<em>쉬움</em></button>

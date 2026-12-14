@@ -43,6 +43,7 @@
   /* ── DOM ─────────────────────────────────────────────── */
   var board = document.getElementById('board');
   var boardWrap = document.getElementById('boardWrap');
+  var boardSlot = document.getElementById('boardSlot');
   var gridEl = document.getElementById('grid');
   var tilesEl = document.getElementById('tiles');
   var scoreEl = document.getElementById('score');
@@ -200,7 +201,25 @@
   }
 
   /* ── 배치 ─────────────────────────────────────────────── */
+  /* 폰 화면: 남는 세로 공간에 맞춰 판을 줄여, 아래 방향키까지 한 화면에 들어오게 */
+  function fitBoard() {
+    if (!boardWrap || !boardSlot) return;
+    var phone = !window.matchMedia || window.matchMedia('(max-width: 859px)').matches;
+    if (!phone || boardWrap.hidden) {
+      boardWrap.style.width = '';
+      return;
+    }
+    var w = boardSlot.clientWidth;
+    var h = boardSlot.clientHeight;
+    if (!w || !h) return;
+    var size = Math.floor(Math.min(w, h));
+    if (size > w) size = w;
+    if (size < 120) size = Math.min(w, 120);
+    boardWrap.style.width = size + 'px';
+  }
+
   function layout() {
+    fitBoard();
     if (!game) return;
     var w = board.clientWidth;
     if (!w) return;
@@ -563,7 +582,9 @@
     btnUndo.disabled = !history.length;
   }
 
-  /* ── 처음부터 다시 (실수 방지 2단계) ───────────────────── */
+  /* ── 처음부터 다시 (실수 방지 2단계) ─────────────────────
+   * 플레이 화면의 리셋 버튼은 이 하나뿐이다. 결과·게임오버 안내창의
+   * 버튼도 같은 restartNow() 로 이어져 이름과 동작이 하나로 맞는다. */
   var restartArmed = false;
   var restartTimer = null;
 
@@ -586,14 +607,19 @@
     restartLabel(false);
   }
 
-  function onRestart() {
+  function restartNow() {
     if (duelMode) return;
-    if (!restartArmed) { armRestart(); return; }
     disarmRestart();
     settle();
     hideSheet();
     newGame(game.size);
     toast('처음부터 다시 시작! 🐣');
+  }
+
+  function onRestart() {
+    if (duelMode) return;
+    if (!restartArmed) { armRestart(); return; }
+    restartNow();
   }
 
   /* ── 대전 모드 ────────────────────────────────────────── */
@@ -708,7 +734,7 @@
       text: '2048을 완성했어요! 계속해서 <b>황금 용</b>에 도전해 볼까요?',
       buttons: [
         { label: '계속하기', kind: 'primary', onClick: function () { game.keepGoing = true; hideSheet(); saveGame(); } },
-        { label: '새 게임', onClick: function () { hideSheet(); newGame(game.size); } }
+        { label: '🔄 처음부터', onClick: restartNow }
       ]
     });
   }
@@ -720,11 +746,11 @@
       value: mx || 2,
       title: '더는 못 움직여요!',
       nums: [{ k: '점수', v: game.score }, { k: '최고', v: best[game.size] }],
-      text: '한 번 되돌리거나, 새 게임으로 다시 도전해 보세요.',
+      text: '한 번 되돌리거나, 처음부터 다시 도전해 보세요.',
       buttons: (history.length ? [
         { label: '되돌리기', onClick: function () { hideSheet(); undo(); } }
       ] : []).concat([
-        { label: '새 게임', kind: 'primary', onClick: function () { hideSheet(); newGame(game.size); } }
+        { label: '🔄 처음부터', kind: 'primary', onClick: restartNow }
       ])
     });
   }
@@ -739,7 +765,7 @@
       text: '지금 점수와 판이 사라져요.',
       buttons: [
         { label: '취소', onClick: hideSheet },
-        { label: '새 게임', kind: 'primary', onClick: function () { hideSheet(); newGame(size); } }
+        { label: '🔄 처음부터', kind: 'primary', onClick: function () { hideSheet(); newGame(size); } }
       ]
     });
   }
@@ -811,6 +837,9 @@
 
   function onKeyDown(e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // 코드 입력란 등에 글자를 치는 중이면 게임 키로 가로채지 않는다
+    var t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     var dir = KEYMAP[e.key];
     if (dir) {
       e.preventDefault();
@@ -875,6 +904,8 @@
     if (window.ResizeObserver) {
       var ro = new ResizeObserver(function () { layout(); });
       ro.observe(board);
+      var roSlot = new ResizeObserver(function () { fitBoard(); });
+      if (boardSlot) roSlot.observe(boardSlot);
     }
     window.addEventListener('orientationchange', function () { setTimeout(layout, 120); });
 
@@ -930,6 +961,7 @@
     exitDuel: exitDuel,
     startDuelBoard: startDuelBoard,
     clearDuelSave: clearDuelSave,
+    fit: fitBoard,
     lock: function (on) { inputLocked = !!on; },
     progress: function () {
       return { score: game.score, best: C.maxValue(game), moves: game.moves, over: game.over };
@@ -982,6 +1014,7 @@
     },
     ghostCount: function () { return document.querySelectorAll('#tiles .tile.ghost').length; },
     geometry: function () { return { gap: gap, cell: cellSize }; },
+    fit: fitBoard,
     move: move,
     undo: undo,
     newGame: newGame,

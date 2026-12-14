@@ -40,7 +40,8 @@
     oppLeftNoted: false,
     pollTimer: null,
     cdTimer: null,
-    busy: false
+    busy: false,
+    joinOpen: false       // '코드로 참가' 입력줄을 펼쳐 두었는지 (폴링이 닫지 않게)
   };
 
   var el = {};
@@ -117,6 +118,20 @@
     if (el.note) el.note.textContent = text;
   }
 
+  var HINT_LOBBY = '상대도 이 미니앱을 열고 [빠른 대전]을 누르면 자동으로 만나요.';
+
+  /* 코드 입력란에 커서가 있을 때는 포커스를 건드리지 않는다.
+   * (아이폰은 포커스를 잃거나 입력란이 숨어지면 가상 키보드를 바로 닫는다) */
+  function typingCode() {
+    return !!(el.joinCode && document.activeElement === el.joinCode);
+  }
+
+  /* 폴링이 다시 그릴 때 쓰는 안내 문구 — 입력 중이면 그대로 둔다 */
+  function idleNote(text) {
+    if (!el.note || typingCode()) return;
+    if (el.note.textContent !== text) el.note.textContent = text;
+  }
+
   /* ── 폴링 ─────────────────────────────────────────────── */
   function schedule(ms) {
     clearTimeout(S.pollTimer);
@@ -144,13 +159,20 @@
     if (!S.active) return;
     if (!p || !p.room) {
       var was = S.phase;
+      var hadRoom = !!S.room;
       S.room = null;
       S.phase = 'lobby';
       S.me = null; S.opp = null; S.result = null; S.startAt = 0; S.roundOpen = false;
       stopCountdown();
-      G.clearDuelSave();
-      showLobby();
-      if (was === 'countdown' || was === 'playing') note('방이 정리됐어요. 다시 대전을 시작해 보세요.');
+      if (hadRoom) G.clearDuelSave();
+      if (was !== 'lobby' || hadRoom) {
+        // 로비로 새로 돌아온 때만 화면을 다시 그린다
+        S.joinOpen = false;
+        showLobby();
+        if (was === 'countdown' || was === 'playing') note('방이 정리됐어요. 다시 대전을 시작해 보세요.');
+      } else {
+        keepLobby();   // 이미 로비 — 폴링마다 DOM 을 갈아엎지 않는다
+      }
       schedule(POLL_IDLE);
       return;
     }
@@ -244,6 +266,7 @@
       el.leave.hidden = false;
       if (el.pad) el.pad.hidden = true;
       renderResult();
+      G.fit();
     }
   }
 
@@ -309,12 +332,22 @@
     el.countdown.hidden = true;
     el.actions.hidden = true;
     el.over.hidden = true;
-    el.joinRow.hidden = true;
+    el.joinRow.hidden = !S.joinOpen;
     el.status.hidden = true;
     el.boardWrap.hidden = true;
     if (el.pad) el.pad.hidden = true;
-    note('상대도 이 미니앱을 열고 [빠른 대전]을 누르면 자동으로 만나요.');
+    idleNote(HINT_LOBBY);
     G.lock(S.active);
+    G.fit();
+  }
+
+  /* 폴링 응답이 방 없음일 때: 화면 그대로, 상태 문구만 필요하면 맞춘다 */
+  function keepLobby() {
+    if (!S.active) return;
+    if (el.pane.hidden) el.pane.hidden = false;
+    if (el.lobby.hidden) el.lobby.hidden = false;
+    if (el.joinRow.hidden !== !S.joinOpen) el.joinRow.hidden = !S.joinOpen;
+    idleNote(HINT_LOBBY);
   }
 
   function showWait() {
@@ -331,6 +364,7 @@
     el.boardWrap.hidden = true;
     if (el.pad) el.pad.hidden = true;
     G.lock(S.active);
+    G.fit();
   }
 
   function hideDuelUi() {
@@ -343,6 +377,7 @@
     el.boardWrap.hidden = false;
     if (el.pad) el.pad.hidden = false;
     stopCountdown();
+    G.fit();
   }
 
   function render() {
@@ -588,13 +623,16 @@
     });
 
     el.joinToggle.addEventListener('click', function () {
-      el.joinRow.hidden = !el.joinRow.hidden;
-      if (!el.joinRow.hidden) el.joinCode.focus();
+      S.joinOpen = !S.joinOpen;
+      el.joinRow.hidden = !S.joinOpen;
+      if (S.joinOpen) {
+        try { el.joinCode.focus({ preventScroll: true }); } catch (e) { el.joinCode.focus(); }
+      }
     });
 
     el.join.addEventListener('click', function () {
-      var code = (el.joinCode.value || '').trim();
-      if (!code) { note('방 코드를 입력해 주세요.'); return; }
+      var code = (el.joinCode.value || '').trim().toUpperCase();
+      if (!code) { note('방 코드를 입력해 주세요.'); el.joinCode.focus(); return; }
       G.unlockAudio();
       call('duel/join', { code: code }, '방에 들어갔어요!');
     });
@@ -655,9 +693,11 @@
     grab();
     if (!el.tabDuel) return;
     bind();
-    showLobby();
+    // 혼자 하기로 시작: 대전 화면은 감추고 판·사방향키는 그대로 보여 준다
     el.pane.hidden = true;
     el.boardWrap.hidden = false;
+    if (el.pad) el.pad.hidden = false;
+    G.fit();
   }
 
   if (document.readyState === 'loading') {
@@ -672,7 +712,9 @@
       return {
         active: S.active, room: S.room, phase: S.phase, seats: S.seats,
         me: S.me, opp: S.opp, result: S.result,
-        startAt: S.startAt, cd: S.cdShown, finishedSent: S.finishedSent
+        startAt: S.startAt, cd: S.cdShown, finishedSent: S.finishedSent,
+        joinOpen: S.joinOpen, joinCode: el.joinCode ? el.joinCode.value : null,
+        focusId: document.activeElement ? document.activeElement.id : null
       };
     },
     setMode: setMode,

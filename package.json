@@ -16,7 +16,8 @@
     "sounds": "python3 tools/generate_sounds.py",
     "test": "python3 tests/run.py",
     "test:e2e": "python3 tools/e2e.py",
-    "preview": "python3 tools/preview.py"
+    "preview": "python3 tools/preview.py",
+    "test:ui": "python3 tools/ui_fix_test.py"
   },
   "license": "MIT"
 }

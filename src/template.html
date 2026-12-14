@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#FFF6E8">
+<meta name="description" content="동물 진화 2048 — 같은 동물을 합쳐 유니콘과 황금 용까지! 배경음악과 효과음이 있는 귀여운 퍼즐 게임.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>동물 진화 2048</title>
+<style>
+__STYLE__
+</style>
+</head>
+<body>
+
+<div class="sky" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="paw-badge" aria-hidden="true">🐾</div>
+      <div class="titles">
+        <h1>동물 진화 2048</h1>
+        <p class="tagline">같은 동물을 합쳐 <b>황금 용</b>까지!</p>
+      </div>
+    </div>
+    <div class="sound">
+      <button id="btnBgm" class="snd" type="button" aria-pressed="true" aria-label="배경음악" title="배경음악 켜기/끄기">🎵</button>
+      <button id="btnSfx" class="snd" type="button" aria-pressed="true" aria-label="효과음" title="효과음 켜기/끄기">🔔</button>
+    </div>
+  </header>
+
+  <div class="scores">
+    <div class="score main" id="scoreBox"><span class="k">점수</span><b id="score">0</b></div>
+    <div class="score"><span class="k">최고</span><b id="best">0</b></div>
+    <div class="score"><span class="k">이동</span><b id="moves">0</b></div>
+  </div>
+
+  <main class="layout">
+    <section class="stage">
+
+      <div class="board-wrap" id="boardWrap">
+        <div class="board" id="board">
+          <div class="grid" id="grid"></div>
+          <div class="tiles" id="tiles"></div>
+        </div>
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+        <div class="overlay" id="overlay" hidden></div>
+      </div>
+
+      <div class="pad" role="group" aria-label="방향 버튼">
+        <button class="up" data-dir="up" type="button" aria-label="위로">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5l7.5 10h-15z" fill="currentColor"/></svg>
+        </button>
+        <button class="left" data-dir="left" type="button" aria-label="왼쪽">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5l7.5 10h-15z" fill="currentColor" transform="rotate(-90 12 12)"/></svg>
+        </button>
+        <div class="mid" aria-hidden="true">🐾</div>
+        <button class="right" data-dir="right" type="button" aria-label="오른쪽">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5l7.5 10h-15z" fill="currentColor" transform="rotate(90 12 12)"/></svg>
+        </button>
+        <button class="down" data-dir="down" type="button" aria-label="아래로">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5l7.5 10h-15z" fill="currentColor" transform="rotate(180 12 12)"/></svg>
+        </button>
+      </div>
+
+      <div class="actions">
+        <button class="act" id="btnUndo" type="button">↩︎ 되돌리기</button>
+        <button class="act primary" id="btnNew" type="button">✨ 새 게임</button>
+        <div class="mode" role="group" aria-label="판 크기">
+          <button type="button" data-size="4" class="on" aria-pressed="true">4×4</button>
+          <button type="button" data-size="5" aria-pressed="false" aria-label="5×5 쉬움" title="5×5 쉬움 모드">5×5<em>쉬움</em></button>
+        </div>
+      </div>
+
+    </section>
+
+    <aside class="side">
+      <section class="dex">
+        <h2>진화 도감 <span class="cnt" id="dexCount">0 / 12</span></h2>
+        <div class="dex-list" id="dexList"></div>
+      </section>
+
+      <section class="howto">
+        <h2>이렇게 놀아요</h2>
+        <ul>
+          <li>같은 동물끼리 만나면 <b>한 단계 진화</b>해요.</li>
+          <li>화면을 밀거나, 방향 버튼·키보드(← ↑ → ↓ / WASD)로 움직여요.</li>
+          <li>4×4가 어려우면 <b>5×5 쉬움</b>으로 바꿔 보세요.</li>
+          <li>2 병아리 → 4 토끼 → … → 2048 <b>유니콘</b>, 4096 <b>황금 용</b>!</li>
+        </ul>
+      </section>
+    </aside>
+  </main>
+
+</div>
+
+<script>
+__CORE__
+</script>
+<script>
+__ART__
+</script>
+<script>
+__APP__
+</script>
+</body>
+</html>

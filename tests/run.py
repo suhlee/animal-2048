@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""동물 진화 2048 테스트 러너.
+
+1) 게임 규칙(src/animal-core.js)을 JS 엔진(quickjs)으로 실제 실행해 단위 테스트
+2) 빌드된 index.html 구조 검사 (외부 요청 0, alert/confirm/prompt 없음, iPhone 안전영역, 폰트, 12마리 동물)
+3) sounds/*.mp3 검사 (존재, 길이, 클리핑, BGM 16~24초)
+4) 미니앱 폴더가 빌드 결과와 같은지
+
+사용법:  python3 tests/run.py            # 전체
+        python3 tests/run.py --core     # 규칙 테스트만
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WS = os.path.dirname(os.path.dirname(ROOT))
+MINI = os.path.join(WS, "mini-apps", "animal-2048")
+PASS = 0
+FAIL: list[str] = []
+
+
+def check(name, fn):
+    global PASS
+    try:
+        fn()
+    except AssertionError as e:
+        FAIL.append(f"{name} → {e}")
+        print(f"  ✗ {name} → {e}")
+    except Exception as e:  # noqa: BLE001
+        FAIL.append(f"{name} → {type(e).__name__}: {e}")
+        print(f"  ✗ {name} → {type(e).__name__}: {e}")
+    else:
+        PASS += 1
+        print(f"  ✓ {name}")
+
+
+def read(path: str) -> str:
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+# --------------------------------------------------------------- 1) core
+def run_core():
+    print("\n[1/4] 게임 규칙 단위 테스트 (src/animal-core.js)")
+    try:
+        import quickjs
+    except ImportError:
+        FAIL.append("quickjs 미설치 → `pip install quickjs` 필요")
+        print("  ✗ quickjs 없음: pip install quickjs")
+        return
+
+    ctx = quickjs.Context()
+    ctx.eval(read(os.path.join(ROOT, "src", "animal-core.js")))
+    ctx.eval(read(os.path.join(ROOT, "tests", "core.test.js")))
+    res = json.loads(ctx.eval("JSON.stringify(globalThis.__TEST_RESULT__)"))
+    global PASS
+    PASS += res["passed"]
+    shown = 0
+    for case in res["cases"]:
+        if case.startswith("FAIL"):
+            print("  ✗ " + case.split(" ", 1)[1])
+            FAIL.append(case.split(" ", 1)[1])
+        elif shown < 6:
+            print("  ✓ " + case.split(" ", 1)[1])
+            shown += 1
+    print(f"  … 통과 {res['passed']}건 / 전체 {len(res['cases'])}건")
+
+
+# --------------------------------------------------------------- 2) html
+def run_html():
+    print("\n[2/4] index.html 구조 검사")
+    path = os.path.join(ROOT, "index.html")
+    html = read(path)
+
+    check("<!doctype html> 로 시작", lambda: _assert(html.lstrip().lower().startswith("<!doctype html>"), "doctype"))
+    check("lang=ko · 한글 페이지", lambda: _assert('<html lang="ko"' in html, "lang"))
+    check("<html data-wide> (넓은 화면 대응)", lambda: _assert(re.search(r"<html[^>]*data-wide", html), "data-wide"))
+    check("viewport-fit=cover", lambda: _assert("viewport-fit=cover" in html, "viewport"))
+    check("env(safe-area-inset-bottom)", lambda: _assert("env(safe-area-inset-bottom)" in html, "safe-area"))
+    check("Jua·Pretendard 폰트 이름", lambda: _assert("Jua" in html and "Pretendard" in html, "fonts"))
+    check("제목: 동물 진화 2048", lambda: _assert("<title>동물 진화 2048</title>" in html, "title"))
+
+    for bad in ("alert(", "confirm(", "prompt("):
+        check(f"{bad.rstrip('(')}() 사용 없음", lambda b=bad: _assert(b not in html, b))
+
+    # 외부 리소스( http(s):// ) 참조 금지
+    urls = re.findall(r"""https?://[^\s"'<>)]+""", html)
+    check("외부 URL 참조 없음", lambda: _assert(not urls, f"발견: {urls[:3]}"))
+
+    # src/href 는 상대 경로만
+    refs = re.findall(r"""(?:src|href)\s*=\s*["']([^"']+)["']""", html)
+    bad_refs = [r for r in refs if not r.startswith(("sounds/", "#", "data:", "pickle:", "prompt:"))]
+    check("모든 src/href 가 상대 경로·data", lambda: _assert(not bad_refs, f"발견: {bad_refs[:3]}"))
+
+    # 동물 12마리
+    names = ["병아리", "토끼", "아기 고양이", "강아지", "여우", "팬더", "코알라", "사자", "코끼리", "고래", "유니콘", "황금 용"]
+    missing = [n for n in names if n not in html]
+    check("동물 12마리 이름 모두 있음", lambda: _assert(not missing, f"누락: {missing}"))
+
+    # 동물 그림은 JS 안에 인라인 SVG 문자열로 들어 있다 (외부 이미지 없음)
+    animal_defs = html.count("c1: '#")
+    check("동물 그림 정의 12개", lambda: _assert(animal_defs == 12, f"{animal_defs}개"))
+    check("동물 SVG 템플릿 내장", lambda: _assert('class="animal" viewBox="0 0 100 100"' in html, "SVG 템플릿 없음"))
+    check("<img src> 없음 (그림은 전부 SVG)", lambda: _assert("<img" not in html, "img 태그 발견"))
+
+    # 오디오
+    check("sounds/bgm.mp3 참조", lambda: _assert("sounds/bgm.mp3" in html, "bgm"))
+    check("효과음 4종 참조", lambda: _assert("'slide', 'merge', 'evolve', 'win'" in html, "효과음 목록"))
+    check("Audio() 로 재생 (아이폰 대응)", lambda: _assert("new Audio(" in html, "Audio"))
+    check("localStorage 사용", lambda: _assert("localStorage" in html, "localStorage"))
+
+    check("파일 크기 250KB 이하", lambda: _assert(os.path.getsize(path) < 250 * 1024, f"{os.path.getsize(path) / 1024:.0f}KB"))
+
+    # 빌드 결과가 src 와 일치하는지
+    def built_from_src():
+        out = subprocess.run(
+            [sys.executable, os.path.join(ROOT, "tools", "build.py"), "--no-mini"],
+            capture_output=True, text=True,
+        )
+        assert out.returncode == 0, out.stderr[-200:]
+        assert read(path) == html, "index.html 이 src/ 와 다릅니다 (tools/build.py 재실행 필요)"
+    check("index.html == src 빌드 결과", built_from_src)
+
+
+def _assert(cond, msg):
+    assert cond, msg
+
+
+# --------------------------------------------------------------- 3) sounds
+def run_sounds():
+    print("\n[3/4] sounds/*.mp3 검사")
+    sdir = os.path.join(ROOT, "sounds")
+    want = {"bgm.mp3": (16, 24), "slide.mp3": (0.05, 0.6), "merge.mp3": (0.08, 0.6),
+            "evolve.mp3": (0.4, 2.0), "win.mp3": (1.0, 4.0)}
+
+    def duration(name):
+        out = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "csv=p=0", os.path.join(sdir, name)],
+            capture_output=True, text=True, check=True,
+        )
+        return float(out.stdout.strip())
+
+    def peak_db(name):
+        out = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-i", os.path.join(sdir, name), "-af", "volumedetect", "-f", "null", "-"],
+            capture_output=True, text=True,
+        )
+        m = re.search(r"max_volume:\s*(-?[\d.]+) dB", out.stderr)
+        assert m, "볼륨 측정 실패"
+        return float(m.group(1))
+
+    for name, (lo, hi) in want.items():
+        check(f"{name} 존재", lambda n=name: _assert(os.path.isfile(os.path.join(sdir, n)), "없음"))
+        check(f"{name} 길이 {lo}~{hi}초", lambda n=name, a=lo, b=hi: _assert(a <= duration(n) <= b, f"{duration(n):.2f}초"))
+        check(f"{name} 클리핑 없음", lambda n=name: _assert(peak_db(n) < -0.1, f"{peak_db(n)} dBFS"))
+
+    total = sum(os.path.getsize(os.path.join(sdir, n)) for n in want)
+    check("사운드 전체 1MB 이하", lambda: _assert(total < 1024 * 1024, f"{total / 1024:.0f}KB"))
+
+
+# --------------------------------------------------------------- 4) mini-app
+def run_mini():
+    print("\n[4/4] 미니앱 폴더 검사")
+    idx = os.path.join(MINI, "index.html")
+    check("mini-apps/animal-2048/index.html 존재", lambda: _assert(os.path.isfile(idx), "없음"))
+
+    def same():
+        assert read(idx) == read(os.path.join(ROOT, "index.html")), "미니앱 파일이 저장소 빌드와 다릅니다"
+    check("미니앱 index.html == 저장소 빌드", same)
+    check("미니앱에 사운드 폴더", lambda: _assert(os.path.isdir(os.path.join(MINI, "sounds")), "sounds 없음"))
+    for snd in ("bgm.mp3", "slide.mp3", "merge.mp3", "evolve.mp3", "win.mp3"):
+        check(f"미니앱 sounds/{snd}", lambda s=snd: _assert(os.path.isfile(os.path.join(MINI, "sounds", s)), "없음"))
+
+
+def main() -> None:
+    only_core = "--core" in sys.argv
+    run_core()
+    if not only_core:
+        run_html()
+        run_sounds()
+        run_mini()
+
+    print(f"\n{'✅' if not FAIL else '❌'} 통과 {PASS}건 · 실패 {len(FAIL)}건")
+    for f in FAIL:
+        print("   -", f)
+    sys.exit(1 if FAIL else 0)
+
+
+if __name__ == "__main__":
+    main()

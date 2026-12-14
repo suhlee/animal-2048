@@ -1,0 +1,22 @@
+{
+  "name": "animal-2048",
+  "version": "1.0.0",
+  "private": true,
+  "description": "동물 진화 2048 — 오리지널 SVG 동물과 직접 합성한 BGM이 있는 2048 퍼즐 (미니앱/웹)",
+  "keywords": [
+    "2048",
+    "puzzle",
+    "animal",
+    "svg",
+    "chiptune",
+    "mini-app"
+  ],
+  "scripts": {
+    "build": "python3 tools/build.py",
+    "sounds": "python3 tools/generate_sounds.py",
+    "test": "python3 tests/run.py",
+    "test:e2e": "python3 tools/e2e.py",
+    "preview": "python3 tools/preview.py"
+  },
+  "license": "MIT"
+}

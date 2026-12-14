@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """브라우저에서 실제로 게임을 돌려 보는 E2E 점검 (개발/검증용).
 
-- 이동·합체·점수·되돌리기·새 게임·모드 전환
+- 이동·합체·점수·되돌리기·다시하기(한 번에 새 판)·모드 전환
 - 2048 달성 시트, 게임오버 시트
 - 소리(배경음/효과음) 재생과 토글
 - 저장(최고점·도감·이어하기)
@@ -329,7 +329,7 @@ def main() -> None:
         page.click(".mode button[data-size='5']")
         page.wait_for_timeout(200)
         if state(page)["sheet"] == "confirm":
-            page.click("#overlay .act:has-text('새 게임')")
+            page.click("#overlay .act:has-text('다시하기')")
             page.wait_for_timeout(300)
         s = state(page)
         ok(s["size"] == 5, "5×5 로 전환")
@@ -337,30 +337,34 @@ def main() -> None:
         page.click(".mode button[data-size='4']")
         page.wait_for_timeout(200)
         if state(page)["sheet"] == "confirm":
-            page.click("#overlay .act:has-text('새 게임')")
+            page.click("#overlay .act:has-text('다시하기')")
             page.wait_for_timeout(300)
         ok(state(page)["size"] == 4, "4×4 로 복귀")
 
-        print("\n[8a] 처음부터 버튼 — 한 번은 확인, 두 번이면 새 판")
-        set_board(page, [[2, 2, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]])
+        print("\n[8a] 다시하기 버튼 — 한 번 누르면 바로 새 판")
+        set_board(page, [[2, 2, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], 240)
         page.keyboard.press("ArrowLeft")
         page.wait_for_timeout(320)
         before = state(page)
-        ok(page.is_visible("#btnRestart"), "처음부터 버튼이 화면 위쪽에 보인다")
-        page.click("#btnRestart")
-        page.wait_for_timeout(150)
-        ok("한 번 더" in page.inner_text("#btnRestart"), "한 번 누르면 '한 번 더!' 확인 상태")
-        ok(state(page)["score"] == before["score"] and len(state(page)["tiles"]) == len(before["tiles"]),
-           "첫 번째 누름으로는 판이 지워지지 않는다")
-        page.wait_for_timeout(3600)
-        ok("한 번 더" not in page.inner_text("#btnRestart"), "3초 뒤 확인 상태가 저절로 풀린다")
-        page.click("#btnRestart")
-        page.wait_for_timeout(120)
+        ok(before["moves"] >= 1 and before["score"] > 0,
+           f"판을 진행시켰다 (moves {before['moves']} score {before['score']})")
+        ok(page.is_visible("#btnRestart"), "다시하기 버튼이 화면에 보인다")
+        ok("다시하기" in page.inner_text("#btnRestart"),
+           f"버튼 문구가 '다시하기' ({page.inner_text('#btnRestart').strip()})")
         page.click("#btnRestart")
         page.wait_for_timeout(320)
         s = state(page)
-        ok(s["score"] == 0 and s["moves"] == 0 and len(s["tiles"]) == 2, "두 번 누르면 처음부터 새 판")
+        ok(s["score"] == 0 and s["moves"] == 0 and len(s["tiles"]) == 2,
+           f"한 번 누르면 바로 새 판 (moves {s['moves']} score {s['score']} tiles {len(s['tiles'])})")
         ok(s["domTiles"] == 2 and s["ghosts"] == 0, "새 판 타일도 정확히 2개")
+        ok("한 번 더" not in page.inner_text("#btnRestart"), "확인용 '한 번 더!' 상태가 없다")
+        # 새 판에서 다시 한 번 더 → 또 새 판 (버튼이 잠기지 않는다)
+        page.keyboard.press("ArrowLeft")
+        page.wait_for_timeout(260)
+        page.click("#btnRestart")
+        page.wait_for_timeout(320)
+        s = state(page)
+        ok(s["moves"] == 0, f"연달아 눌러도 매번 새 판 (moves {s['moves']})")
 
         print("\n[8b] 화면 크기가 바뀌어도 타일이 제 칸에")
         set_board(page, [[2, 4, 0, 0], [0, 8, 0, 0], [0, 0, 16, 0], [0, 0, 0, 32]])

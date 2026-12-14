@@ -582,43 +582,19 @@
     btnUndo.disabled = !history.length;
   }
 
-  /* ── 처음부터 다시 (실수 방지 2단계) ─────────────────────
+  /* ── 다시하기 (한 번 누르면 바로 새 판) ─────────────────
    * 플레이 화면의 리셋 버튼은 이 하나뿐이다. 결과·게임오버 안내창의
    * 버튼도 같은 restartNow() 로 이어져 이름과 동작이 하나로 맞는다. */
-  var restartArmed = false;
-  var restartTimer = null;
-
-  function restartLabel(armed) {
-    btnRestart.innerHTML = '<span class="rb-ico" aria-hidden="true">🔄</span> ' +
-      (armed ? '한 번 더!' : '처음부터');
-  }
-
-  function armRestart() {
-    restartArmed = true;
-    btnRestart.classList.add('armed');
-    restartLabel(true);
-    clearTimeout(restartTimer);
-    restartTimer = setTimeout(disarmRestart, 3400);
-  }
-
-  function disarmRestart() {
-    restartArmed = false;
-    btnRestart.classList.remove('armed');
-    restartLabel(false);
-  }
-
   function restartNow() {
     if (duelMode) return;
-    disarmRestart();
     settle();
     hideSheet();
     newGame(game.size);
-    toast('처음부터 다시 시작! 🐣');
+    toast('다시하기! 새 판 시작 🐣');
   }
 
   function onRestart() {
     if (duelMode) return;
-    if (!restartArmed) { armRestart(); return; }
     restartNow();
   }
 
@@ -637,7 +613,6 @@
     if (duelMode) return;
     settle();
     hideSheet();
-    disarmRestart();
     soloParked = { game: game, history: history };
     duelMode = true;
     duelCode = '';
@@ -734,7 +709,7 @@
       text: '2048을 완성했어요! 계속해서 <b>황금 용</b>에 도전해 볼까요?',
       buttons: [
         { label: '계속하기', kind: 'primary', onClick: function () { game.keepGoing = true; hideSheet(); saveGame(); } },
-        { label: '🔄 처음부터', onClick: restartNow }
+        { label: '🔄 다시하기', onClick: restartNow }
       ]
     });
   }
@@ -746,11 +721,11 @@
       value: mx || 2,
       title: '더는 못 움직여요!',
       nums: [{ k: '점수', v: game.score }, { k: '최고', v: best[game.size] }],
-      text: '한 번 되돌리거나, 처음부터 다시 도전해 보세요.',
+      text: '되돌리거나, 다시하기로 새 판을 시작해 보세요.',
       buttons: (history.length ? [
         { label: '되돌리기', onClick: function () { hideSheet(); undo(); } }
       ] : []).concat([
-        { label: '🔄 처음부터', kind: 'primary', onClick: restartNow }
+        { label: '🔄 다시하기', kind: 'primary', onClick: restartNow }
       ])
     });
   }
@@ -765,7 +740,7 @@
       text: '지금 점수와 판이 사라져요.',
       buttons: [
         { label: '취소', onClick: hideSheet },
-        { label: '🔄 처음부터', kind: 'primary', onClick: function () { hideSheet(); newGame(size); } }
+        { label: '🔄 다시하기', kind: 'primary', onClick: function () { hideSheet(); newGame(size); } }
       ]
     });
   }
@@ -1022,7 +997,6 @@
     mode: function () { return duelMode ? 'duel' : 'solo'; },
     locked: function () { return inputLocked; },
     restart: onRestart,
-    armRestart: armRestart,
     duelCode: function () { return duelCode; },
     setBoard: function (rows, score) {
       var size = rows.length;

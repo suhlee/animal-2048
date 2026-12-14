@@ -123,10 +123,11 @@ def run_html():
            "versus", "myAnimal", "oppAnimal", "myDuelScore", "oppDuelScore",
            "countdown", "cdNum", "duelStatus", "btnForfeit", "duelOver", "resTitle", "btnRematch"]
     missing_ids = [i for i in ids if ('id="%s"' % i) not in html]
-    check("대전·처음부터 UI 요소 모두 있음", lambda: _assert(not missing_ids, f"누락: {missing_ids}"))
+    check("대전·다시하기 UI 요소 모두 있음", lambda: _assert(not missing_ids, f"누락: {missing_ids}"))
     check("모드 탭 두 개(혼자 하기 / 피클 대전)",
           lambda: _assert("혼자 하기" in html and "피클 대전" in html, "탭 글자"))
-    check("처음부터 버튼에 실수 방지 안내", lambda: _assert("한 번 더!" in html, "2단계 확인"))
+    check("다시하기 버튼은 한 번에 새 판 (2단계 확인 없음)",
+          lambda: _assert("한 번 더!" not in html and "restartArmed" not in html, "2단계 확인이 남음"))
     check("대전 API 호출(api/duel)", lambda: _assert("'api/' + path" in html and "duel/progress" in html, "API"))
     check("카운트다운 3·2·1·출발 문구", lambda: _assert("동시에 시작!" in html and "출발!" in html, "문구"))
 
@@ -135,13 +136,18 @@ def run_html():
         assert html.count('id="btnRestart"') == 1, "btnRestart 가 하나가 아님"
         assert "btnNew" not in html, "예전 '새 게임' 버튼(btnNew)이 남아 있음"
         assert "'새 게임'" not in html, "안내창에 '새 게임' 버튼이 남아 있음"
+        assert "처음부터" not in html, "'처음부터' 문구가 남아 있음"
         # 리셋 버튼은 아래 버튼 줄(.actions) 안에 하나만, 모드 바에는 없음
         modebar = html.split('class="modebar"', 1)[1].split("</div>", 1)[0]
         assert "btnRestart" not in modebar, "모드 바에 리셋 버튼이 또 있음"
         actions = html.split('class="actions"', 1)[1].split("</div>", 1)[0]
         assert actions.count("btnRestart") == 1, "아래 버튼 줄에 리셋 버튼이 하나가 아님"
-        assert html.count("처음부터 다시 시작!") == 1, "다시 시작 토스트가 여러 군데"
-    check("리셋('처음부터') 버튼은 플레이 화면에 하나", one_reset_button)
+        # 버튼 문구와 안내창 버튼은 모두 '다시하기'
+        assert "🔄</span> 다시하기" in actions.split("btnRestart", 1)[1].split("</button>", 1)[0], \
+            "리셋 버튼 문구가 '다시하기'가 아님"
+        assert html.count("'🔄 다시하기'") == 3, "안내창(달성·게임오버·판 크기)의 리셋 버튼이 '다시하기'로 통일되지 않음"
+        assert html.count("다시하기! 새 판 시작") == 1, "다시 시작 토스트가 여러 군데"
+    check("리셋('다시하기') 버튼은 플레이 화면에 하나", one_reset_button)
 
     def arrow_pad_layout():
         assert 'class="board-slot"' in html, "판 자리(board-slot)가 없음"
@@ -151,6 +157,15 @@ def run_html():
         # 아래 방향키도 마크업에 있어야 한다
         assert 'data-dir="down"' in html and 'aria-label="아래로"' in html, "아래 방향키 없음"
     check("사방향키가 한 화면에 들어오는 배치", arrow_pad_layout)
+
+    def slim_controls():
+        # 하단 3개 버튼은 작게, 그만큼 판이 커진다
+        assert ".actions .act" in html, "하단 버튼 슬리밍 규칙이 없음"
+        seg = html.split(".actions .act", 1)[1].split("}", 1)[0]
+        assert "font-size: 12px" in seg and "padding: 5px 8px" in seg, "하단 버튼 크기 규칙"
+        assert "padding-left: 4px; padding-right: 4px" in html, "폰 화면 좌우 여백 4px 규칙이 없음"
+        assert "width: 100px" in html, "낮은 화면의 방향키 크기 규칙이 없음"
+    check("하단 3개 버튼은 슬림, 판은 화면 폭을 거의 다 씀", slim_controls)
 
     def join_code_input_kept():
         # 로비를 다시 그릴 때 '코드로 참가' 입력줄을 닫지 않는다

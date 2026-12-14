@@ -92,9 +92,9 @@ body {
 }
 .brand { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .paw-badge {
-  width: 34px; height: 34px; flex: 0 0 34px;
+  width: 28px; height: 28px; flex: 0 0 28px;
   display: grid; place-items: center;
-  font-size: 18px; line-height: 1;
+  font-size: 15px; line-height: 1;
   border-radius: 12px;
   background: linear-gradient(180deg, #FFFFFF, #FFEAD3);
   box-shadow: inset 0 2px 0 #fff, 0 3px 0 #E9C9A6, 0 7px 12px rgba(150, 105, 70, .18);
@@ -103,14 +103,14 @@ body {
 h1 {
   margin: 0;
   font-family: Jua, Pretendard, sans-serif;
-  font-size: 20px;
+  font-size: 18px;
   line-height: 1.12;
   letter-spacing: -.4px;
   white-space: nowrap;
 }
 .tagline {
-  margin: 2px 0 0;
-  font-size: 10.5px;
+  margin: 1px 0 0;
+  font-size: 10px;
   line-height: 1.2;
   color: var(--ink-soft);
   white-space: nowrap;
@@ -119,13 +119,13 @@ h1 {
 }
 .tagline b { color: #C98A2E; }
 
-.sound { display: flex; gap: 5px; flex: 0 0 auto; }
+.sound { display: flex; gap: 4px; flex: 0 0 auto; }
 .snd {
-  width: 34px; height: 34px;
-  border: none; border-radius: 12px;
+  width: 28px; height: 28px;
+  border: none; border-radius: 10px;
   background: linear-gradient(180deg, #FFFFFF, #FFF1DE);
   box-shadow: inset 0 2px 0 #fff, 0 3px 0 #E9C9A6, 0 6px 10px rgba(150, 105, 70, .14);
-  font-size: 15px; line-height: 1;
+  font-size: 13px; line-height: 1;
   color: var(--ink);
   display: grid; place-items: center;
   cursor: pointer;
@@ -149,7 +149,7 @@ h1 {
   flex: 1;
   display: flex; align-items: baseline; justify-content: space-between;
   gap: 5px;
-  padding: 3px 9px 2px;
+  padding: 2px 8px 1px;
   border-radius: 12px;
   background: rgba(255, 255, 255, .78);
   box-shadow: inset 0 1px 0 #fff, 0 2px 0 rgba(203, 172, 138, .32);
@@ -159,7 +159,7 @@ h1 {
 .score .k { font-size: 10px; font-weight: 800; color: var(--ink-soft); letter-spacing: .02em; }
 .score b {
   font-family: Jua, Pretendard, sans-serif;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   letter-spacing: -.2px;
@@ -315,16 +315,16 @@ h1 {
 /* ── 도감 ─────────────────────────────────────────────────── */
 .dex {
   border-radius: 14px;
-  padding: 5px 8px 6px;
+  padding: 4px 6px 5px;
   background: rgba(255, 255, 255, .68);
   box-shadow: inset 0 1px 0 #fff, 0 2px 0 rgba(203, 172, 138, .26);
   min-width: 0;
 }
 .dex h2 {
   display: flex; align-items: center; justify-content: space-between;
-  margin: 0 2px 4px;
+  margin: 0 2px 2px;
   font-family: Jua, Pretendard, sans-serif;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 400;
   color: #7A6350;
 }
@@ -337,18 +337,18 @@ h1 {
 }
 .dex-list {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   overflow-x: auto;
-  padding: 1px 1px 2px;
+  padding: 1px 1px 1px;
   min-width: 0;
   scrollbar-width: none;
 }
 .dex-list::-webkit-scrollbar { display: none; }
-.chip { flex: 0 0 auto; width: 40px; text-align: center; }
+.chip { flex: 0 0 auto; width: 34px; text-align: center; }
 .chip .mini {
   position: relative;
-  width: 40px; height: 40px;
-  border-radius: 11px;
+  width: 34px; height: 34px;
+  border-radius: 10px;
   background: linear-gradient(180deg, var(--c1, #F0E6DA), var(--c2, #E4D5C4));
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, .85), 0 2px 0 var(--c3, #CDB79F);
   display: grid;
@@ -429,8 +429,14 @@ h1 {
 .pad .right { grid-area: 2 / 3; }
 .pad .down { grid-area: 3 / 2; }
 
-/* ── 아래 버튼들 ──────────────────────────────────────────── */
-.actions { display: flex; gap: 6px; align-items: stretch; flex: 0 0 auto; }
+/* ── 아래 버튼들 (엄지 밑에서 자리만 차지하도록 슬림하게) ──────── */
+.actions { display: flex; gap: 5px; align-items: stretch; flex: 0 0 auto; }
+.actions .act {
+  padding: 5px 8px;
+  font-size: 12px;
+  border-radius: 11px;
+  gap: 4px;
+}
 .act {
   border: none;
   border-radius: 14px;
@@ -458,19 +464,19 @@ h1 {
 
 .mode {
   display: flex;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 14px;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 11px;
   background: rgba(203, 172, 138, .22);
   box-shadow: inset 0 1px 2px rgba(150, 110, 70, .18);
   flex: 0 0 auto;
 }
 .mode button {
   border: none;
-  border-radius: 11px;
-  padding: 6px 8px;
+  border-radius: 9px;
+  padding: 4px 7px;
   font-family: Jua, Pretendard, sans-serif;
-  font-size: 12px;
+  font-size: 11px;
   white-space: nowrap;
   color: #9A8168;
   background: transparent;
@@ -605,8 +611,8 @@ h1 {
 .mtabs {
   display: flex;
   gap: 3px;
-  padding: 3px;
-  border-radius: 14px;
+  padding: 2px;
+  border-radius: 13px;
   background: rgba(203, 172, 138, .22);
   box-shadow: inset 0 1px 2px rgba(150, 110, 70, .18);
   flex: 1;
@@ -617,9 +623,9 @@ h1 {
   min-width: 0;
   border: none;
   border-radius: 11px;
-  padding: 5px 4px;
+  padding: 4px 4px;
   font-family: Jua, Pretendard, sans-serif;
-  font-size: 12.5px;
+  font-size: 12px;
   color: #9A8168;
   background: transparent;
   cursor: pointer;
@@ -632,25 +638,14 @@ h1 {
   color: #6B4E33;
   box-shadow: 0 2px 0 rgba(190, 158, 122, .35), 0 1px 3px rgba(150, 110, 70, .14);
 }
-/* 처음부터 — 플레이 화면의 유일한 판 리셋 버튼 (실수 방지 2단계) */
+/* 다시하기 — 플레이 화면의 유일한 판 리셋 버튼 (한 번 누르면 바로 새 판) */
 .act.restart {
   color: #A2543C;
   background: linear-gradient(180deg, #FFF3EC, #FFDCCE);
   box-shadow: inset 0 2px 0 #fff, 0 3px 0 #EDBDAC, 0 6px 10px rgba(150, 90, 70, .14);
 }
-.act.restart .rb-ico { font-size: 12px; }
+.act.restart .rb-ico { font-size: 11px; }
 .act.restart:active { box-shadow: inset 0 2px 0 #fff, 0 1px 0 #EDBDAC; }
-.act.restart.armed {
-  background: linear-gradient(180deg, #FFD9C8, #FF9C82);
-  color: #7A2A16;
-  box-shadow: inset 0 2px 0 #FFE7DE, 0 3px 0 #D9735A, 0 6px 12px rgba(180, 80, 50, .26);
-  animation: armPulse .45s ease;
-}
-@keyframes armPulse {
-  0% { transform: scale(1); }
-  45% { transform: scale(1.07); }
-  100% { transform: scale(1); }
-}
 
 /* ── 피클 대전 ──────────────────────────────────────────── */
 .duel-pane {
@@ -877,8 +872,15 @@ body.duel-mode .actions:not(.duel-acts) { display: none; }
    앱의 탭 바에 가리지 않도록 남기는 여유(안전 영역 위에 더해). */
 @media (max-width: 859px) {
   :root { --bottom-chrome: 52px; }
-  .app { height: 100dvh; min-height: 100dvh; }
-  .layout { flex: 1 1 0%; min-height: 0; }
+  /* 좌우 여백을 줄여 그만큼 판을 넓게 (판은 화면 폭을 거의 다 쓴다) */
+  .app {
+    height: 100dvh; min-height: 100dvh;
+    padding-left: 4px; padding-right: 4px; gap: 5px;
+  }
+  .layout { flex: 1 1 0%; min-height: 0; gap: 5px; }
+  .stage { gap: 5px; }
+  /* 판 그림자 밑으로 방향키가 붙어 보이지 않게 살짝 띄운다 */
+  .pad { margin-top: 2px; }
   .side { flex: 0 0 auto; }
   .stage { flex: 1 1 0%; min-height: 0; }
   .board-slot { flex: 1 1 0%; min-height: 0; }
@@ -888,16 +890,27 @@ body.duel-mode .actions:not(.duel-acts) { display: none; }
 /* ── 낮은 화면: 세로 여유 확보 ────────────────────────────── */
 @media (max-height: 740px) and (max-width: 859px) {
   :root { --bottom-chrome: 44px; }
-  .app { gap: 5px; }
+  .app { gap: 4px; }
   .tagline { display: none; }
-  .dex h2 { margin-bottom: 3px; }
-  .dex { padding: 4px 6px 5px; }
-  .chip { width: 34px; }
-  .chip .mini { width: 34px; height: 34px; }
+  .dex h2 { margin-bottom: 2px; }
+  .dex { padding: 3px 5px 4px; }
+  .chip { width: 28px; }
+  .chip .mini { width: 28px; height: 28px; }
   .chip .lbl { display: none; }
-  .pad { width: 108px; }
+  .pad { width: 100px; }
   .pad button { border-radius: 11px; }
-  .act { padding: 7px 9px; font-size: 12.5px; }
+  /* 판 그림자를 조금 얕게: 바로 밑 ▲ 버튼을 덮지 않게 */
+  .board {
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, .92),
+      inset 0 -3px 0 rgba(163, 118, 74, .22),
+      0 5px 0 #DEBE95,
+      0 9px 0 #D3AF84,
+      0 14px 18px rgba(120, 84, 52, .2);
+  }
+  .actions .act { padding: 4px 7px; font-size: 11.5px; }
+  .mode button { padding: 3px 6px; font-size: 10.5px; }
+  .stage { gap: 4px; }
 }
 
 /* 아주 낮은 화면: 안내 카드를 접고 방향키를 조금 더 줄인다 */
@@ -1070,8 +1083,8 @@ body.duel-mode .actions:not(.duel-acts) { display: none; }
 
       <div class="actions">
         <button class="act" id="btnUndo" type="button">↩︎ 되돌리기</button>
-        <button class="act restart" id="btnRestart" type="button" aria-label="처음부터 다시 시작">
-          <span class="rb-ico" aria-hidden="true">🔄</span> 처음부터
+        <button class="act restart" id="btnRestart" type="button" aria-label="다시하기 (새 판 시작)">
+          <span class="rb-ico" aria-hidden="true">🔄</span> 다시하기
         </button>
         <div class="mode" role="group" aria-label="판 크기">
           <button type="button" data-size="4" class="on" aria-pressed="true">4×4</button>
@@ -2278,43 +2291,19 @@ body.duel-mode .actions:not(.duel-acts) { display: none; }
     btnUndo.disabled = !history.length;
   }
 
-  /* ── 처음부터 다시 (실수 방지 2단계) ─────────────────────
+  /* ── 다시하기 (한 번 누르면 바로 새 판) ─────────────────
    * 플레이 화면의 리셋 버튼은 이 하나뿐이다. 결과·게임오버 안내창의
    * 버튼도 같은 restartNow() 로 이어져 이름과 동작이 하나로 맞는다. */
-  var restartArmed = false;
-  var restartTimer = null;
-
-  function restartLabel(armed) {
-    btnRestart.innerHTML = '<span class="rb-ico" aria-hidden="true">🔄</span> ' +
-      (armed ? '한 번 더!' : '처음부터');
-  }
-
-  function armRestart() {
-    restartArmed = true;
-    btnRestart.classList.add('armed');
-    restartLabel(true);
-    clearTimeout(restartTimer);
-    restartTimer = setTimeout(disarmRestart, 3400);
-  }
-
-  function disarmRestart() {
-    restartArmed = false;
-    btnRestart.classList.remove('armed');
-    restartLabel(false);
-  }
-
   function restartNow() {
     if (duelMode) return;
-    disarmRestart();
     settle();
     hideSheet();
     newGame(game.size);
-    toast('처음부터 다시 시작! 🐣');
+    toast('다시하기! 새 판 시작 🐣');
   }
 
   function onRestart() {
     if (duelMode) return;
-    if (!restartArmed) { armRestart(); return; }
     restartNow();
   }
 
@@ -2333,7 +2322,6 @@ body.duel-mode .actions:not(.duel-acts) { display: none; }
     if (duelMode) return;
     settle();
     hideSheet();
-    disarmRestart();
     soloParked = { game: game, history: history };
     duelMode = true;
     duelCode = '';
@@ -2430,7 +2418,7 @@ body.duel-mode .actions:not(.duel-acts) { display: none; }
       text: '2048을 완성했어요! 계속해서 <b>황금 용</b>에 도전해 볼까요?',
       buttons: [
         { label: '계속하기', kind: 'primary', onClick: function () { game.keepGoing = true; hideSheet(); saveGame(); } },
-        { label: '🔄 처음부터', onClick: restartNow }
+        { label: '🔄 다시하기', onClick: restartNow }
       ]
     });
   }
@@ -2442,11 +2430,11 @@ body.duel-mode .actions:not(.duel-acts) { display: none; }
       value: mx || 2,
       title: '더는 못 움직여요!',
       nums: [{ k: '점수', v: game.score }, { k: '최고', v: best[game.size] }],
-      text: '한 번 되돌리거나, 처음부터 다시 도전해 보세요.',
+      text: '되돌리거나, 다시하기로 새 판을 시작해 보세요.',
       buttons: (history.length ? [
         { label: '되돌리기', onClick: function () { hideSheet(); undo(); } }
       ] : []).concat([
-        { label: '🔄 처음부터', kind: 'primary', onClick: restartNow }
+        { label: '🔄 다시하기', kind: 'primary', onClick: restartNow }
       ])
     });
   }
@@ -2461,7 +2449,7 @@ body.duel-mode .actions:not(.duel-acts) { display: none; }
       text: '지금 점수와 판이 사라져요.',
       buttons: [
         { label: '취소', onClick: hideSheet },
-        { label: '🔄 처음부터', kind: 'primary', onClick: function () { hideSheet(); newGame(size); } }
+        { label: '🔄 다시하기', kind: 'primary', onClick: function () { hideSheet(); newGame(size); } }
       ]
     });
   }
@@ -2718,7 +2706,6 @@ body.duel-mode .actions:not(.duel-acts) { display: none; }
     mode: function () { return duelMode ? 'duel' : 'solo'; },
     locked: function () { return inputLocked; },
     restart: onRestart,
-    armRestart: armRestart,
     duelCode: function () { return duelCode; },
     setBoard: function (rows, score) {
       var size = rows.length;

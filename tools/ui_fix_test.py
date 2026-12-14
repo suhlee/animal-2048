@@ -5,8 +5,9 @@
    · 판은 남는 세로 공간에 맞춰 줄고, 앱 탭 바 자리(하단 여유) 위에 방향키·버튼이 온다
    · 스크롤 없이 한 화면 (문서 높이 == 보이는 높이)
    · 방향키 4개가 실제로 화면 안에 있고 가려지지 않는다(그 자리에 다른 요소 없음)
-② 판을 처음부터 다시 시작하는 버튼이 플레이 화면에 하나뿐인지
-   · 결과·게임오버 안내창도 같은 '처음부터' 하나로 이어진다
+② 다시하기 버튼이 플레이 화면에 하나뿐이고, 한 번만 누르면 바로 새 판이 되는지
+   · 2단계 확인('한 번 더!') 없이 즉시, 결과·게임오버 안내창도 같은 '다시하기' 하나
+   · 판은 화면 폭을 거의 다 쓰고(좌우 4px), 맨 밑 3개 버튼 줄은 슬림(≤30px)
 ③ '코드로 참가' 입력란에 커서를 두고 타이핑하는 동안 폴링이 돌아도
    포커스·입력한 글자·입력줄이 그대로 남고(아이폰 가상 키보드가 닫히지 않음),
    그 코드로 실제 참가까지 되는지
@@ -64,22 +65,24 @@ MEASURE_JS = """() => {
   }).map(b => (b.textContent || '').trim());
   return {
     vh: window.innerHeight,
+    vw: window.innerWidth,
     docH: document.documentElement.scrollHeight,
     scrollable: document.documentElement.scrollHeight > window.innerHeight + 1,
     padHidden: q('.pad').hasAttribute('hidden'),
     pad: rect(q('.pad')),
     arrows: btns,
     hittable: hit,
+    slot: rect(q('.board-slot')),
     board: rect(q('.board')),
     actions: rect(q('.actions')),
     resetButtons: reset,
     resetId: Array.from(document.querySelectorAll('button'))
-      .filter(b => /처음부터/.test(b.textContent || '')).map(b => b.id)
+      .filter(b => /처음부터|다시하기/.test(b.textContent || '')).map(b => b.id)
   };
 }"""
 
 
-def check_phone(page, label, w, h, bottom_reserve):
+def check_phone(page, label, w, h, bottom_reserve, min_board=0):
     page.set_viewport_size({"width": w, "height": h})
     page.wait_for_timeout(500)
     m = page.evaluate(MEASURE_JS)
@@ -98,7 +101,16 @@ def check_phone(page, label, w, h, bottom_reserve):
        f"{m['board']['w']}×{m['board']['h']}")
     ok(m["board"]["top"] > 0 and m["actions"]["bottom"] <= m["vh"] - bottom_reserve + 0.5,
        f"{label}: 판·방향키·아래 버튼이 모두 한 화면에", f"actions {m['actions']['bottom']:.1f}")
-    ok(len(m["resetButtons"]) == 1, f"{label}: 플레이 화면의 '처음부터' 버튼은 하나",
+    # 판은 화면 폭을 거의 다 쓰고(좌우 4px), 화면이 낮으면 세로 공간도 남김없이 쓴다
+    ok(m["board"]["w"] >= min_board, f"{label}: 판이 큼직하다 (≥{min_board}px)",
+       f"board {m['board']['w']:.0f}px")
+    room = min(w - 10, m["slot"]["h"] - 1)   # 폭·높이 중 좁은 쪽을 꽉 채운다
+    ok(m["board"]["w"] >= room, f"{label}: 판이 주어진 공간을 꽉 쓴다 (폭 {w}·판자리 {m['slot']['h']:.0f})",
+       f"board {m['board']['w']:.0f} / room {room:.0f}")
+    # 맨 밑 3개 버튼은 슬림하게 (한 줄 높이 30px 이하)
+    ok(m["actions"]["h"] <= 30.5, f"{label}: 맨 밑 버튼 줄이 슬림하다 (≤30px)",
+       f"actions h {m['actions']['h']:.1f}")
+    ok(len(m["resetButtons"]) == 1, f"{label}: 플레이 화면의 '다시하기' 버튼은 하나",
        str(m["resetButtons"]))
     ok(m["resetId"] == ["btnRestart"], f"{label}: 그 버튼은 #btnRestart 하나", str(m["resetId"]))
     return m
@@ -124,9 +136,9 @@ def main() -> int:
             page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
             page.goto(base, wait_until="load")
             page.wait_for_timeout(700)
-            check_phone(page, "390×844", 390, 844, 52)
+            check_phone(page, "390×844", 390, 844, 52, min_board=378)
             page.screenshot(path=os.path.join(ROOT, "docs", "screenshot-phone-390.png"))
-            check_phone(page, "375×667", 375, 667, 44)
+            check_phone(page, "375×667", 375, 667, 44, min_board=326)
             page.screenshot(path=os.path.join(ROOT, "docs", "screenshot-phone-375.png"))
             # 판 크기를 바꿔도(5×5) 한 화면 유지
             page.evaluate("() => __animal2048.setBoard([[2,2,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0]])")
@@ -137,8 +149,8 @@ def main() -> int:
             page.evaluate("() => localStorage.clear()")
             ctx.close()
 
-            # ---------- ② 처음부터 버튼 하나 ----------
-            print("\n[2] '처음부터' 하나로 통일 (결과 안내창 포함)")
+            # ---------- ② 다시하기 하나 · 한 번에 새 판 ----------
+            print("\n[2] '다시하기' 하나 — 한 번 누르면 바로 새 판 (결과 안내창 포함)")
             ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2,
                                       is_mobile=True, has_touch=True, locale="ko-KR")
             page = ctx.new_page()
@@ -146,9 +158,24 @@ def main() -> int:
             page.goto(base, wait_until="load")
             page.wait_for_timeout(600)
             m = page.evaluate(MEASURE_JS)
-            ok(len(m["resetButtons"]) == 1 and m["resetButtons"][0].replace(" ", "") == "🔄처음부터",
-               "처음 화면: '처음부터' 버튼 하나", str(m["resetButtons"]))
-            # 유니콘(2048) 달성 안내창에도 리셋 버튼은 '처음부타' 하나 (+ 계속하기)
+            ok(len(m["resetButtons"]) == 1 and m["resetButtons"][0].replace(" ", "") == "🔄다시하기",
+               "처음 화면: '🔄 다시하기' 버튼 하나", str(m["resetButtons"]))
+            # 판을 진행시킨 뒤, 버튼 한 번만 눌러 새 판이 되는지
+            page.evaluate("() => __animal2048.setBoard([[2,2,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]], 120)")
+            page.evaluate("() => __animal2048.move('left')")
+            page.wait_for_timeout(500)
+            before = page.evaluate("() => __animal2048.state()")
+            ok(before["moves"] >= 1 and before["score"] > 0, "판을 진행시켰다",
+               f"moves {before['moves']} score {before['score']}")
+            page.click("#btnRestart")
+            page.wait_for_timeout(320)
+            st = page.evaluate("() => __animal2048.state()")
+            ok(st["moves"] == 0 and st["score"] == 0 and len(st["tiles"]) == 2,
+               "다시하기 한 번 → 바로 새 판", f"moves {st['moves']} score {st['score']} tiles {len(st['tiles'])}")
+            label = page.text_content("#btnRestart") or ""
+            ok("다시하기" in label and "한 번 더" not in label and "처음부터" not in label,
+               "버튼 문구는 '다시하기' 하나(확인 단계 없음)", label.strip())
+            # 유니콘(2048) 달성 안내창에도 리셋 버튼은 '🔄 다시하기' 하나 (+ 계속하기)
             page.evaluate("""() => __animal2048.setBoard([[1024,1024,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]])""")
             page.evaluate("() => __animal2048.move('left')")
             page.wait_for_timeout(700)
@@ -158,25 +185,17 @@ def main() -> int:
               return {shown: !o.hasAttribute('hidden'), labels, sheet: (__animal2048.state().sheet || null)};
             }""")
             if sheet["shown"]:
-                resets = [x for x in sheet["labels"] if "처음부터" in x or "새 게임" in x]
-                ok(len(resets) == 1 and "처음부터" in resets[0],
-                   "유니콘 달성 안내창의 리셋 버튼도 '처음부터' 하나", str(sheet["labels"]))
-                page.click("#overlay button:has-text('처음부터')")
+                resets = [x for x in sheet["labels"] if "다시하기" in x]
+                ok(len(resets) == 1 and "다시하기" in resets[0],
+                   "유니콘 달성 안내창의 리셋 버튼도 '🔄 다시하기' 하나", str(sheet["labels"]))
+                page.click("#overlay button:has-text('다시하기')")
                 page.wait_for_timeout(400)
                 st = page.evaluate("() => __animal2048.state()")
-                ok(st["moves"] == 0 and len(st["tiles"]) == 2, "안내창의 '처음부터'가 새 판을 연다",
+                ok(st["moves"] == 0 and st["score"] == 0 and len(st["tiles"]) == 2,
+                   "안내창의 '다시하기'도 한 번에 새 판",
                    f"moves {st['moves']} tiles {len(st['tiles'])}")
             else:
                 ok(False, "유니콘 달성 안내창이 떴다", str(sheet))
-            # 2단계 확인 뒤에만 다시 시작
-            page.click("#btnRestart")
-            page.wait_for_timeout(150)
-            armed = page.text_content("#btnRestart")
-            ok("한 번 더" in armed, "실수 방지: 한 번 누르면 '한 번 더!'", armed)
-            page.click("#btnRestart")
-            page.wait_for_timeout(300)
-            st = page.evaluate("() => __animal2048.state()")
-            ok(st["moves"] == 0, "두 번째 누르면 처음부터", f"moves {st['moves']}")
             ctx.close()
 
             # ---------- ③ 코드 입력 중 폴링 ----------

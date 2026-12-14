@@ -37,6 +37,7 @@
     reportedScore: -1,
     finishedSent: false,
     roundOpen: false,
+    oppLeftNoted: false,
     pollTimer: null,
     cdTimer: null,
     busy: false
@@ -189,6 +190,7 @@
       S.startAt = 0;
       S.finishedSent = false;
       S.lastOppBest = 0;
+      S.oppLeftNoted = false;
       G.clearDuelSave();
       G.lock(true);
       el.over.hidden = true;
@@ -200,6 +202,7 @@
       S.finishedSent = false;
       S.reportedBest = -1;
       S.reportedScore = -1;
+      S.oppLeftNoted = false;
       el.boardWrap.hidden = false;
       if (el.pad) el.pad.hidden = false;
       G.startDuelBoard(S.room, S.board);   // 이전 판이 있으면 이어서, 없으면 새 판
@@ -402,9 +405,16 @@
     if (S.phase !== 'playing') { el.status.hidden = true; return; }
     if (S.me && S.me.finished) {
       el.status.hidden = false;
-      el.status.textContent = '내 기록 확정 · 상대 진행 중…';
+      el.status.textContent = S.opp && S.opp.left
+        ? '내 기록 확정 · 상대가 나갔어요'
+        : '내 기록 확정 · 상대 진행 중…';
+      // 끝난 뒤에는 그만하기 대신 나가기를 보여 준다 (상대를 기다리지 않아도 되게)
+      el.forfeit.hidden = true;
+      el.leave.hidden = false;
     } else {
       el.status.hidden = true;
+      el.forfeit.hidden = false;
+      el.leave.hidden = true;
     }
   }
 
@@ -474,6 +484,12 @@
 
   function checkOpp() {
     if (!S.opp) return;
+    if (S.opp.left && !S.oppLeftNoted) {
+      S.oppLeftNoted = true;
+      G.toast('상대가 나갔어요');
+      el.status.hidden = false;
+      el.status.textContent = '상대가 나갔어요 · 내 기록으로 마무리돼요';
+    }
     var best = Number(S.opp.best) || 0;
     if (S.phase === 'playing' && best > S.lastOppBest && best >= 8) {
       var a = animalOf(best);

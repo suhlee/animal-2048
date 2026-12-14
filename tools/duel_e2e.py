@@ -229,6 +229,8 @@ def main() -> int:
             ok(a.is_visible("#duelStatus") and "확정" in a.text_content("#duelStatus"),
                "A: '내 기록 확정 · 상대 진행 중'", a.text_content("#duelStatus"))
             ok(b.evaluate("() => __duel.state().phase") == "playing", "B: 나는 계속 플레이")
+            ok(a.is_visible("#btnLeaveRoom") and a.is_hidden("#btnForfeit"),
+               "A: 기록 확정 뒤에는 그만하기 대신 나가기")
 
             # ---- 5) B 도 그만하기 → 결과 카드
             b.evaluate("() => __animal2048.setBoard([[64,64,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]])")

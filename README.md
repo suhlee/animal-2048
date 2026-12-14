@@ -1,17 +1,28 @@
 # 🐾 동물 진화 2048 · Animal 2048
 
 같은 동물을 합쳐 **병아리 → 유니콘 → 황금 용**까지 진화시키는 귀여운 2048 퍼즐 게임입니다.
+혼자 하기 외에 **피클 대전** — 두 사람이 3·2·1로 동시에 시작해 더 높은 동물을 만든 쪽이 이기는
+실시간 대전도 들어 있습니다.
 12마리 동물 얼굴은 전부 이 저장소에서 직접 그린 **인라인 SVG**이고, 배경음악과 효과음도
 **직접 합성**했습니다. iPhone 화면에 맞춰 만들었고, 미니앱(Pickle)과 웹 어디서든 `index.html` 하나로 동작합니다.
 
 - **미니앱(Pickle)**: `pickle://mini-app?id=ceb2b9d2-e3a3-497e-a879-737de1ce8395`
 - **의존성 없음**: 외부 이미지·폰트·스크립트·음원 요청 0 (사운드는 저장소 안의 `sounds/*.mp3`)
-- **한 파일**: `index.html` + `sounds/` 만 있으면 실행됩니다.
+- **한 파일**: `index.html` + `sounds/` 만 있으면 실행됩니다. (피클 대전만 `app.py` backend 가 함께 필요)
 
 <p align="center">
-  <img src="docs/screenshot-play.png" width="270" alt="플레이 화면">
-  <img src="docs/screenshot-all.png" width="270" alt="12마리 동물">
-  <img src="docs/screenshot-wide.png" width="420" alt="넓은 화면">
+  <img src="docs/screenshot-play.png" width="200" alt="플레이 화면">
+  <img src="docs/screenshot-all.png" width="200" alt="12마리 동물">
+  <img src="docs/screenshot-duel-play.png" width="200" alt="피클 대전">
+  <img src="docs/screenshot-duel-result.png" width="200" alt="대전 결과">
+</p>
+
+<p align="center">
+  <img src="docs/screenshot-duel-lobby.png" width="200" alt="대전 로비">
+  <img src="docs/screenshot-duel-wait.png" width="200" alt="방 코드로 기다리기">
+  <img src="docs/screenshot-duel-countdown.png" width="200" alt="3·2·1 카운트다운">
+  <img src="docs/screenshot-duel-alert.png" width="200" alt="상대 알림">
+  <img src="docs/screenshot-duel-result.png" width="200" alt="결과 카드">
 </p>
 
 ---
@@ -29,6 +40,9 @@ python3 -m http.server 8000
 # → http://localhost:8000
 ```
 
+피클 대전은 `app.py`(Flask + SQLite)가 함께 있어야 합니다. 미니앱에서는 앱이 알아서 띄우고,
+로컬에서 대전까지 확인하려면 `python3 tools/duel_e2e.py` 를 쓰면 됩니다(페이지와 backend 를 함께 띄웁니다).
+
 `index.html` 은 `sounds/*.mp3` 를 상대 경로로 읽습니다. 두 가지를 함께 두면 어디서든 실행됩니다.
 GitHub Pages 로도 그대로 배포할 수 있습니다 (Settings → Pages → Branch: `main` / root).
 
@@ -40,7 +54,7 @@ GitHub Pages 로도 그대로 배포할 수 있습니다 (Settings → Pages →
 | --- | --- | --- |
 | 이동 | 화면 **밀기(스와이프)**, 화면 아래 **십자 방향 버튼** | `←` `↑` `→` `↓` / `W` `A` `S` `D` |
 | 되돌리기 | **↩︎ 되돌리기** (최대 30수) | `Z` / `Backspace` |
-| 새 게임 | **✨ 새 게임** | `N` |
+| 처음부터 다시 | 위쪽 **🔄 처음부터** (한 번 더 누르면 시작) | `N` |
 | 판 크기 | **4×4** ↔ **5×5 쉬움** | — |
 | 배경음악 | 🎵 버튼 (설정 저장) | — |
 | 효과음 | 🔔 버튼 (설정 저장) | — |
@@ -80,6 +94,26 @@ GitHub Pages 로도 그대로 배포할 수 있습니다 (Settings → Pages →
 - 발견 기록은 `localStorage` 에 저장되어 앱을 닫아도 남습니다.
 - 새 동물을 만들면 도감 제목 오른쪽에 **"새 동물! 코끼리"** 가 잠깐 뜨고 반짝이는 진화음이 납니다.
 
+### ⚔️ 피클 대전 (두 사람 실시간 대전)
+
+위쪽 **⚔️ 피클 대전** 탭에서, 두 사람이 각자 폰으로 같은 미니앱을 열고 실시간으로 겨룹니다.
+
+1. **만나기** — 둘 다 `⚡ 빠른 대전`을 누르면 자동으로 같은 방에 들어갑니다(대기 중인 방이 없으면
+   먼저 누른 사람이 방을 만듭니다). `방 만들기`로 5자리 코드를 불러 주고 `코드로 참가`로 들어와도 됩니다.
+2. **동시 3·2·1** — 양쪽이 `준비 완료`를 누르면 **서버가 시작 시각을 정합니다**(3.5초 뒤).
+   두 화면에서 같은 순간에 **3 → 2 → 1 → 출발!** 카운트다운이 돌고 보드가 함께 열립니다.
+3. **실시간 알림** — 대전 중에는 1.2초마다 내 최고 동물·점수를 서버에 올리고 상대 것을 받아옵니다.
+   상단 HUD에 **나 vs 상대**의 최고 동물과 점수가 나란히 보이고, 상대가 더 높은 동물을 만들면
+   **"상대가 판다를 만들었어요!"** 배너와 알림음이 바로 뜹니다.
+4. **승패** — 한쪽 판이 먼저 막혀도 다른 쪽은 계속 플레이합니다(먼저 끝난 화면에는
+   *내 기록 확정 · 상대 진행 중*). **양쪽 다 끝나면(게임 오버 또는 그만하기)**
+   **최고 등급 동물 → 점수 → 먼저 그 동물을 만든 쪽** 순서로 승패를 정하고 결과 카드와
+   `다시 대전하기` 버튼을 보여 줍니다.
+
+대전은 4×4에서 하고 되돌리기는 쓸 수 없습니다(공정하게). 화면을 잠깐 닫았다 열어도
+그 판은 이어집니다. 대전 상대는 사용자가 미니앱을 **공유(초대)** 한 사람이어야 하며,
+둘이 함께 쓰기 시작하면 이 backend 는 사용자 파일·계정을 읽지 않고 방 기록만 다룹니다.
+
 ### 5×5 쉬움 모드
 
 칸이 25개라 훨씬 여유롭습니다. 7세 어린이와 처음 하는 사람에게 권합니다.
@@ -114,6 +148,8 @@ GitHub Pages 로도 그대로 배포할 수 있습니다 (Settings → Pages →
 | `sounds/merge.mp3` | 0.52초 | 합체 — **반짝이는 실로폰 화음 팝 + 올라가는 차임 + 별가루** |
 | `sounds/evolve.mp3` | 1.25초 | 새 동물 발견 — 화려한 아르페지오 + 반짝이 폭죽 |
 | `sounds/win.mp3` | 2.00초 | 2048 유니콘 탄생 팡파레 |
+| `sounds/tick.mp3` | 0.16초 | 대전 카운트다운 3·2·1 톡 |
+| `sounds/alert.mp3` | 0.72초 | 대전 중 상대가 더 높은 동물을 만들었을 때 두 음 알림 |
 
 - 합체음은 **착지 순간**에 맞춰 울리고, 합쳐진 동물이 클수록 `playbackRate` 를 올려
   점점 높고 신나게 들립니다(4배 → 1.00배 … 2048 → 약 1.3배). 한 번에 여러 쌍이 합쳐지면
@@ -151,23 +187,27 @@ python3 tools/generate_sounds.py   # 사운드 5개 다시 만들기
 
 ```
 .
-├── index.html              # 빌드 결과물 (게임 전체가 들어 있는 한 파일, 80KB)
-├── sounds/                 # BGM + 효과음 5개 (mp3, 약 424KB)
+├── index.html              # 빌드 결과물 (게임 전체가 들어 있는 한 파일)
+├── app.py                  # 피클 대전 backend (Flask + SQLite, 방·동시 시작·승패 판정)
+├── sounds/                 # BGM + 효과음 7개 (mp3)
 ├── src/
 │   ├── template.html       # HTML 뼈대 (빌드 시 CSS/JS 주입)
 │   ├── style.css           # 파스텔 캔디 스타일 (3D 타일·safe-area·넓은 화면)
 │   ├── animal-core.js      # 게임 규칙 (DOM 없음: 이동·합체·점수·이전 위치·저장 형식)
 │   ├── animals.js          # 12마리 오리지널 SVG 얼굴 + 타일 색
-│   └── app.js              # 화면·애니메이션·입력·사운드·도감
+│   ├── app.js              # 화면·애니메이션·입력·사운드·도감·처음부터 버튼
+│   └── duel.js             # 피클 대전 화면 (로비·3·2·1·상대 알림·결과 카드)
 ├── tools/
 │   ├── build.py            # src → index.html 빌드 (+ 미니앱 폴더 동기화)
 │   ├── generate_sounds.py  # BGM·효과음 합성 (numpy → ffmpeg)
 │   ├── e2e.py              # 브라우저에서 실제 플레이 점검 (playwright)
+│   ├── duel_e2e.py         # 브라우저 두 개로 실제 대전 점검 (playwright)
 │   ├── preview.py          # 스크린샷 캡처 (playwright)
 │   └── preview.html        # 동물 얼굴만 크게 보는 미리보기
 ├── tests/
-│   ├── run.py              # 규칙 59개 + 페이지 구조·사운드·미니앱 검사 (총 105개)
-│   └── core.test.js        # 규칙 단위 테스트 (JS)
+│   ├── run.py              # 규칙·페이지 구조·사운드·대전 API·미니앱 검사 (총 146개)
+│   ├── core.test.js        # 규칙 단위 테스트 (JS)
+│   └── duel_api.py         # 대전 API 테스트 (방·동시 시작·기록·승패 규칙)
 └── docs/                   # 스크린샷
 ```
 
@@ -183,8 +223,9 @@ python3 tools/build.py --no-mini  # index.html 만
 ## 테스트
 
 ```bash
-python3 tests/run.py    # 105개 검사 (규칙 · 페이지 구조 · 사운드 · 미니앱)
-python3 tools/e2e.py    # 실제 브라우저에서 이동·합체·연출·되돌리기·승리·게임오버·소리·저장·연타
+python3 tests/run.py           # 146개 검사 (규칙 · 페이지 구조 · 사운드 · 대전 API · 미니앱)
+python3 tools/e2e.py           # 실제 브라우저에서 이동·합체·연출·되돌리기·처음부터·소리·저장·연타
+python3 tools/duel_e2e.py      # 브라우저 두 개를 띄워 실제로 대전(3·2·1 동시 시작·상대 알림·결과)
 ```
 
 - 규칙 테스트는 `quickjs` 로 `src/animal-core.js` 를 실제 실행합니다 (`pip install quickjs`).
@@ -192,6 +233,10 @@ python3 tools/e2e.py    # 실제 브라우저에서 이동·합체·연출·되�
   Jua/Pretendard · 동물 12마리 · 인라인 SVG** 등을 확인하고, `index.html` 이 `src/` 빌드 결과와
   같은지도 비교합니다.
 - 사운드 검사는 ffprobe 로 길이, volumedetect 로 클리핑(0 dBFS 미만) 여부를 확인합니다.
+- 대전 API 테스트는 Flask `test_client` 로 두 사람(`X-User`)을 만들어 방 생성·자동 매칭·준비 →
+  3·2·1 시작 시각, 기록 보고, 한쪽만 끝난 상태, 최고 동물/점수/먼저 만든 쪽 판정, 다시 대전,
+  나가기를 실제 라우트로 확인합니다. `tools/duel_e2e.py` 는 페이지와 backend 를 함께 띄우고
+  브라우저 두 개로 그 흐름을 그대로 밟습니다.
 - E2E 는 playwright(Chromium)로 iPhone 크기 화면에서 게임을 실제로 돌려 콘솔 오류 0을 확인하고,
   **프레임 단위로 타일 이동을 기록해** 미끄러짐(중간 위치·약 100ms·착지), 합체 결과의 팝,
   새 타일 등장 지연, 유령 타일 정리, 연타·되돌리기·화면 크기 변경 뒤 타일이 제 칸에 있는지를 확인합니다.
@@ -206,8 +251,29 @@ python3 tools/e2e.py    # 실제 브라우저에서 이동·합체·연출·되�
 | `animal2048.dex.<값>` | 발견한 동물 (값마다 따로) |
 | `animal2048.bgm` / `.sfx` | 배경음악·효과음 켜기/끄기 |
 | `animal2048.size` | 마지막으로 고른 판 크기 |
+| `animal2048.duel` | 대전 중인 판 (방 코드와 함께, 화면을 다시 열면 이어서) |
 
 ---
+
+## 피클 대전 API (app.py)
+
+Flask + SQLite. 실행마다 프로세스가 새로 뜨므로 방·기록은 `DATA_DIR`(미니앱에서는
+`.mini-apps/<id>/`)의 `duel.sqlite3` 에 남습니다. 사람 구분은 미니앱이 붙여 주는 `X-User` 헤더입니다.
+
+| 메서드 | 경로 | 하는 일 |
+| --- | --- | --- |
+| GET | `/api/load` | 페이지를 열 때 받는 고정 정보(대전 지원, 카운트다운 3.5초) |
+| GET | `/api/duel` | 내 방 상태 폴링 (phase, 시작까지 남은 ms, 나/상대 기록, 결과) |
+| POST | `/api/duel/quick` | 빠른 대전 — 기다리는 방에 들어가고 없으면 만든다 |
+| POST | `/api/duel/create` | 방 만들기 (5자리 코드) |
+| POST | `/api/duel/join` | 코드로 참가 |
+| POST | `/api/duel/ready` | 준비 완료/취소 — 양쪽이 준비되면 서버가 `start_at` 을 정한다 |
+| POST | `/api/duel/progress` | 내 최고 동물·점수·종료 보고 (최고 기록은 내려가지 않는다) |
+| POST | `/api/duel/rematch` | 같은 상대로 다시 (판 비우고 다시 준비부터) |
+| POST | `/api/duel/leave` | 나가기 (대전 중이면 그때까지 기록으로 확정) |
+
+phase 는 `waiting → countdown(3.5초) → playing → over` 이고, 승패는 양쪽 다 `finished` 가 됐을 때
+**최고 동물 → 점수 → 먼저 만든 쪽** 순서로 한 번만 정해집니다.
 
 ## 라이선스
 

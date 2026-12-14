@@ -46,7 +46,7 @@ def read(path: str) -> str:
 
 # --------------------------------------------------------------- 1) core
 def run_core():
-    print("\n[1/4] 게임 규칙 단위 테스트 (src/animal-core.js)")
+    print("\n[1/5] 게임 규칙 단위 테스트 (src/animal-core.js)")
     try:
         import quickjs
     except ImportError:
@@ -73,7 +73,7 @@ def run_core():
 
 # --------------------------------------------------------------- 2) html
 def run_html():
-    print("\n[2/4] index.html 구조 검사")
+    print("\n[2/5] index.html 구조 검사")
     path = os.path.join(ROOT, "index.html")
     html = read(path)
 
@@ -110,11 +110,25 @@ def run_html():
 
     # 오디오
     check("sounds/bgm.mp3 참조", lambda: _assert("sounds/bgm.mp3" in html, "bgm"))
-    check("효과음 4종 참조", lambda: _assert("'slide', 'merge', 'evolve', 'win'" in html, "효과음 목록"))
+    check("효과음 6종 참조(대전 알림·카운트다운 포함)",
+          lambda: _assert("'slide', 'merge', 'evolve', 'win', 'alert', 'tick'" in html, "효과음 목록"))
     check("Audio() 로 재생 (아이폰 대응)", lambda: _assert("new Audio(" in html, "Audio"))
     check("localStorage 사용", lambda: _assert("localStorage" in html, "localStorage"))
 
     check("파일 크기 250KB 이하", lambda: _assert(os.path.getsize(path) < 250 * 1024, f"{os.path.getsize(path) / 1024:.0f}KB"))
+
+    # 혼자 하기 / 피클 대전 UI
+    ids = ["tabSolo", "tabDuel", "btnRestart", "duelPane", "duelLobby", "duelWait", "roomCode",
+           "btnQuick", "btnMake", "btnJoinToggle", "btnJoin", "btnReady",
+           "versus", "myAnimal", "oppAnimal", "myDuelScore", "oppDuelScore",
+           "countdown", "cdNum", "duelStatus", "btnForfeit", "duelOver", "resTitle", "btnRematch"]
+    missing_ids = [i for i in ids if ('id="%s"' % i) not in html]
+    check("대전·처음부터 UI 요소 모두 있음", lambda: _assert(not missing_ids, f"누락: {missing_ids}"))
+    check("모드 탭 두 개(혼자 하기 / 피클 대전)",
+          lambda: _assert("혼자 하기" in html and "피클 대전" in html, "탭 글자"))
+    check("처음부터 버튼에 실수 방지 안내", lambda: _assert("한 번 더!" in html, "2단계 확인"))
+    check("대전 API 호출(api/duel)", lambda: _assert("'api/' + path" in html and "duel/progress" in html, "API"))
+    check("카운트다운 3·2·1·출발 문구", lambda: _assert("동시에 시작!" in html and "출발!" in html, "문구"))
 
     # 빌드 결과가 src 와 일치하는지
     def built_from_src():
@@ -133,10 +147,11 @@ def _assert(cond, msg):
 
 # --------------------------------------------------------------- 3) sounds
 def run_sounds():
-    print("\n[3/4] sounds/*.mp3 검사")
+    print("\n[3/5] sounds/*.mp3 검사")
     sdir = os.path.join(ROOT, "sounds")
     want = {"bgm.mp3": (16, 24), "slide.mp3": (0.05, 0.6), "merge.mp3": (0.08, 0.6),
-            "evolve.mp3": (0.4, 2.0), "win.mp3": (1.0, 4.0)}
+            "evolve.mp3": (0.4, 2.0), "win.mp3": (1.0, 4.0),
+            "tick.mp3": (0.05, 0.5), "alert.mp3": (0.4, 1.2)}
 
     def duration(name):
         out = subprocess.run(
@@ -164,9 +179,26 @@ def run_sounds():
     check("사운드 전체 1MB 이하", lambda: _assert(total < 1024 * 1024, f"{total / 1024:.0f}KB"))
 
 
-# --------------------------------------------------------------- 4) mini-app
+# --------------------------------------------------------------- 4) duel
+DUEL_PASS = 0
+
+
+def run_duel():
+    print("\n[4/5] 피클 대전 API 테스트 (app.py)")
+    import importlib.util
+
+    path = os.path.join(ROOT, "tests", "duel_api.py")
+    spec = importlib.util.spec_from_file_location("animal2048_duel_tests", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    before = len(FAIL)
+    mod.run(check)
+    _ = before
+
+
+# --------------------------------------------------------------- 5) mini-app
 def run_mini():
-    print("\n[4/4] 미니앱 폴더 검사")
+    print("\n[5/5] 미니앱 폴더 검사")
     idx = os.path.join(MINI, "index.html")
     check("mini-apps/animal-2048/index.html 존재", lambda: _assert(os.path.isfile(idx), "없음"))
 
@@ -174,8 +206,15 @@ def run_mini():
         assert read(idx) == read(os.path.join(ROOT, "index.html")), "미니앱 파일이 저장소 빌드와 다릅니다"
     check("미니앱 index.html == 저장소 빌드", same)
     check("미니앱에 사운드 폴더", lambda: _assert(os.path.isdir(os.path.join(MINI, "sounds")), "sounds 없음"))
-    for snd in ("bgm.mp3", "slide.mp3", "merge.mp3", "evolve.mp3", "win.mp3"):
+    for snd in ("bgm.mp3", "slide.mp3", "merge.mp3", "evolve.mp3", "win.mp3", "alert.mp3", "tick.mp3"):
         check(f"미니앱 sounds/{snd}", lambda s=snd: _assert(os.path.isfile(os.path.join(MINI, "sounds", s)), "없음"))
+
+    # 피클 대전 backend
+    def duel_backend():
+        assert os.path.isfile(os.path.join(MINI, "app.py")), "미니앱 폴더에 app.py 가 없습니다"
+        assert read(os.path.join(MINI, "app.py")) == read(os.path.join(ROOT, "app.py")), \
+            "미니앱 app.py 가 저장소와 다릅니다 (tools/build.py 재실행 필요)"
+    check("미니앱 app.py == 저장소 app.py", duel_backend)
 
 
 def main() -> None:
@@ -184,6 +223,7 @@ def main() -> None:
     if not only_core:
         run_html()
         run_sounds()
+        run_duel()
         run_mini()
 
     print(f"\n{'✅' if not FAIL else '❌'} 통과 {PASS}건 · 실패 {len(FAIL)}건")

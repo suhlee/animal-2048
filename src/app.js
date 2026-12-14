@@ -26,7 +26,8 @@
     bgm: 'animal2048.bgm',
     sfx: 'animal2048.sfx',
     size: 'animal2048.size',
-    save: 'animal2048.save'
+    save: 'animal2048.save',
+    duel: 'animal2048.duel'
   };
 
   function lsGet(key, def) {
@@ -55,7 +56,7 @@
   var btnBgm = document.getElementById('btnBgm');
   var btnSfx = document.getElementById('btnSfx');
   var btnUndo = document.getElementById('btnUndo');
-  var btnNew = document.getElementById('btnNew');
+  var btnRestart = document.getElementById('btnRestart');
   var modeBtns = Array.prototype.slice.call(document.querySelectorAll('.mode button'));
 
   /* ── 상태 ─────────────────────────────────────────────── */
@@ -68,6 +69,13 @@
   var sheetMode = null;
   var toastTimer = null;
 
+  /* 대전 모드 (duel.js 가 켜고 끔다) */
+  var duelMode = false;
+  var inputLocked = false;
+  var duelCode = '';
+  var soloParked = null;
+  var duelHook = null;
+
   /* 타일 레이어 */
   var tileMap = new Map();     // id -> { el, r, c, value, isNew, isPop, isMerging }
   var ghosts = [];             // 합체에 흡수되어 곧 사라질 타일 요소
@@ -77,7 +85,7 @@
   /* ── 소리 ─────────────────────────────────────────────── */
   var bgmEl = null;
   var pools = {};
-  var poolIdx = { slide: 0, merge: 0, evolve: 0, win: 0 };
+  var poolIdx = { slide: 0, merge: 0, evolve: 0, win: 0, alert: 0, tick: 0 };
   var bgmOn = true;
   var sfxOn = true;
   var audioUnlocked = false;
@@ -90,13 +98,16 @@
       bgmEl.volume = 0.5;
     } catch (e) { bgmEl = null; }
 
-    ['slide', 'merge', 'evolve', 'win'].forEach(function (name) {
+    ['slide', 'merge', 'evolve', 'win', 'alert', 'tick'].forEach(function (name) {
       var pool = [];
       for (var i = 0; i < 3; i++) {
         try {
           var a = new Audio('sounds/' + name + '.mp3');
           a.preload = 'auto';
-          a.volume = name === 'slide' ? 0.42 : (name === 'win' ? 0.7 : 0.72);
+          a.volume = name === 'slide' ? 0.42
+            : name === 'tick' ? 0.5
+            : name === 'alert' ? 0.62
+            : (name === 'win' ? 0.7 : 0.72);
           pool.push(a);
         } catch (e) { /* 소리 없이도 게임은 된다 */ }
       }
@@ -132,7 +143,7 @@
     });
   }
 
-  var sfxCount = { slide: 0, merge: 0, evolve: 0, win: 0 };
+  var sfxCount = { slide: 0, merge: 0, evolve: 0, win: 0, alert: 0, tick: 0 };
   var lastSfx = null;      // 마지막 효과음이 실제로 울렸는지 확인용
 
   /* rate 를 주면 그만큼 빠르고 높게 재생한다 (합체 음을 값에 따라 올려 신나게) */
@@ -384,7 +395,7 @@
 
   /* 한 번의 이동: state 는 곧바로 확정하고, 화면은 100ms 미끄러짐 뒤 착지한다. */
   function move(dir) {
-    if (!game || sheetMode) return;
+    if (!game || sheetMode || inputLocked) return;
     settle();                 // 직전 이동의 착지 처리가 남아 있으면 지금 끝낸다
     if (sheetMode) return;    // 그 처리에서 승리·게임오버 시트가 떴으면 멈춘다
 
@@ -495,9 +506,15 @@
     saveGame();
 
     if (res.won) {
-      showWin();
+      if (duelMode) toast('🦄 유니콘 달성!');
+      else showWin();
     } else if (game.over) {
-      showGameOver();
+      if (duelMode) inputLocked = true;
+      else showGameOver();
+    }
+
+    if (duelMode && typeof duelHook === 'function') {
+      duelHook({ score: game.score, best: C.maxValue(game), over: game.over });
     }
   }
 
@@ -544,6 +561,102 @@
 
   function updateUndo() {
     btnUndo.disabled = !history.length;
+  }
+
+  /* ── 처음부터 다시 (실수 방지 2단계) ───────────────────── */
+  var restartArmed = false;
+  var restartTimer = null;
+
+  function restartLabel(armed) {
+    btnRestart.innerHTML = '<span class="rb-ico" aria-hidden="true">🔄</span> ' +
+      (armed ? '한 번 더!' : '처음부터');
+  }
+
+  function armRestart() {
+    restartArmed = true;
+    btnRestart.classList.add('armed');
+    restartLabel(true);
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(disarmRestart, 3400);
+  }
+
+  function disarmRestart() {
+    restartArmed = false;
+    btnRestart.classList.remove('armed');
+    restartLabel(false);
+  }
+
+  function onRestart() {
+    if (duelMode) return;
+    if (!restartArmed) { armRestart(); return; }
+    disarmRestart();
+    settle();
+    hideSheet();
+    newGame(game.size);
+    toast('처음부터 다시 시작! 🐣');
+  }
+
+  /* ── 대전 모드 ────────────────────────────────────────── */
+  function renderAll() {
+    layout();
+    renderGrid();
+    rebuildTiles();
+    updateScore(false);
+    updateMoves();
+    updateBestLabel();
+    updateUndo();
+  }
+
+  function enterDuel() {
+    if (duelMode) return;
+    settle();
+    hideSheet();
+    disarmRestart();
+    soloParked = { game: game, history: history };
+    duelMode = true;
+    duelCode = '';
+    document.body.classList.add('duel-mode');
+    game = C.createState(4);
+    history = [];
+    inputLocked = true;
+    renderAll();
+  }
+
+  function exitDuel() {
+    if (!duelMode) return;
+    duelMode = false;
+    duelCode = '';
+    document.body.classList.remove('duel-mode');
+    var park = soloParked;
+    soloParked = null;
+    var size = game ? game.size : 4;
+    var back = (park && park.game) || loadSaved(size) || C.createState(size);
+    game = back;
+    history = (park && park.history) || [];
+    inputLocked = false;
+    hideSheet();
+    renderAll();
+  }
+
+  /* 대전 판 시작: 같은 방의 저장된 판이 있으면 이어서(새로고침 대비) */
+  function startDuelBoard(code, size) {
+    duelCode = code || '';
+    var saved = null;
+    try {
+      var raw = lsGet(KEY.duel, null);
+      if (raw) {
+        var obj = JSON.parse(raw);
+        if (obj && obj.code === duelCode && obj.state) saved = C.deserialize(obj.state);
+      }
+    } catch (e) { saved = null; }
+    game = (saved && saved.tiles.length) ? saved : C.createState(size === 5 ? 5 : 4);
+    history = [];
+    hideSheet();
+    renderAll();
+  }
+
+  function clearDuelSave() {
+    try { window.localStorage.removeItem(KEY.duel); } catch (e) {}
   }
 
   /* ── 시트(안내창) ─────────────────────────────────────── */
@@ -617,6 +730,7 @@
   }
 
   function askNewGame(size) {
+    if (duelMode) return;
     if (!game) { newGame(size); return; }
     if (!history.length && game.moves === 0) { newGame(size); return; }
     showSheet({
@@ -633,6 +747,11 @@
   /* ── 저장/불러오기 ────────────────────────────────────── */
   function saveGame() {
     if (!game) return;
+    if (duelMode) {
+      if (!duelCode) return;
+      try { lsSet(KEY.duel, JSON.stringify({ code: duelCode, state: C.serialize(game) })); } catch (e) {}
+      return;
+    }
     try { lsSet(KEY.save, JSON.stringify(C.serialize(game))); } catch (e) {}
   }
 
@@ -703,7 +822,7 @@
       e.preventDefault();
       if (!sheetMode) undo();
     } else if (e.key === 'n' || e.key === 'N') {
-      if (!sheetMode) askNewGame(game.size);
+      if (!sheetMode) onRestart();
     } else if (e.key === 'Escape' && sheetMode === 'confirm') {
       hideSheet();
     }
@@ -731,7 +850,7 @@
       if (sfxOn) setTimeout(function () { sfx('merge', 1.06); }, 30);
     });
     btnUndo.addEventListener('click', function () { if (!sheetMode) undo(); });
-    btnNew.addEventListener('click', function () { if (!sheetMode) askNewGame(game.size); });
+    btnRestart.addEventListener('click', function () { if (!sheetMode) onRestart(); });
 
     modeBtns.forEach(function (b) {
       b.addEventListener('click', function () {
@@ -805,6 +924,22 @@
     }
   }
 
+  /* ── duel.js 가 쓰는 게임 조작 훅 ─────────────────────── */
+  window.__animalGame = {
+    enterDuel: enterDuel,
+    exitDuel: exitDuel,
+    startDuelBoard: startDuelBoard,
+    clearDuelSave: clearDuelSave,
+    lock: function (on) { inputLocked = !!on; },
+    progress: function () {
+      return { score: game.score, best: C.maxValue(game), moves: game.moves, over: game.over };
+    },
+    toast: toast,
+    sfx: sfx,
+    unlockAudio: unlockAudio,
+    set onProgress(fn) { duelHook = typeof fn === 'function' ? fn : null; }
+  };
+
   /* ── 테스트용 API ─────────────────────────────────────── */
   window.__animal2048 = {
     state: function () {
@@ -851,6 +986,11 @@
     undo: undo,
     newGame: newGame,
     land: land,
+    mode: function () { return duelMode ? 'duel' : 'solo'; },
+    locked: function () { return inputLocked; },
+    restart: onRestart,
+    armRestart: armRestart,
+    duelCode: function () { return duelCode; },
     setBoard: function (rows, score) {
       var size = rows.length;
       hideSheet();

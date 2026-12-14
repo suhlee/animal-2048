@@ -31,6 +31,16 @@ __STYLE__
     </div>
   </header>
 
+  <div class="modebar">
+    <div class="mtabs" role="tablist" aria-label="놀이 방식">
+      <button type="button" id="tabSolo" class="mtab on" role="tab" aria-selected="true">🎮 혼자 하기</button>
+      <button type="button" id="tabDuel" class="mtab" role="tab" aria-selected="false">⚔️ 피클 대전</button>
+    </div>
+    <button type="button" id="btnRestart" class="restart" aria-label="처음부터 다시 시작">
+      <span class="rb-ico" aria-hidden="true">🔄</span> 처음부터
+    </button>
+  </div>
+
   <div class="scores">
     <div class="score main" id="scoreBox"><span class="k">점수</span><b id="score">0</b></div>
     <div class="score"><span class="k">최고</span><b id="best">0</b></div>
@@ -40,6 +50,63 @@ __STYLE__
   <main class="layout">
     <section class="stage">
 
+      <section class="duel-pane" id="duelPane" hidden>
+        <div class="duel-lobby" id="duelLobby">
+          <div class="duel-head">
+            <span class="duel-badge" aria-hidden="true">⚔️</span>
+            <div class="duel-hgroup">
+              <h2>피클 대전</h2>
+              <p>같이 <b>3·2·1</b>로 시작! 더 높은 동물을 만든 사람이 이겨요.</p>
+            </div>
+          </div>
+          <button type="button" class="act primary duel-main" id="btnQuick">⚡ 빠른 대전</button>
+          <div class="duel-two">
+            <button type="button" class="act" id="btnMake">방 만들기</button>
+            <button type="button" class="act" id="btnJoinToggle">코드로 참가</button>
+          </div>
+          <div class="join-row" id="joinRow" hidden>
+            <input id="joinCode" type="text" maxlength="5" autocomplete="off" autocapitalize="characters"
+                   spellcheck="false" placeholder="방 코드 5자리" aria-label="방 코드 5자리">
+            <button type="button" class="act primary" id="btnJoin">참가</button>
+          </div>
+          <ol class="duel-steps">
+            <li><b>1</b> 둘 다 <em>빠른 대전</em>을 눌러 만나요</li>
+            <li><b>2</b> 같이 <em>준비 완료</em>를 누르면</li>
+            <li><b>3</b> <em>3·2·1</em> 하고 동시에 시작!</li>
+          </ol>
+          <p class="duel-hint" id="lobbyNote">상대도 이 미니앱을 열고 [빠른 대전]을 누르면 자동으로 만나요.</p>
+        </div>
+
+        <div class="duel-wait" id="duelWait" hidden>
+          <div class="wait-head">
+            <span class="wait-k">방 코드</span>
+            <b class="wait-code" id="roomCode">·····</b>
+          </div>
+          <div class="wait-vs">
+            <div class="wside"><span class="wface me">🐾</span><span class="wname">나</span></div>
+            <span class="wmid">VS</span>
+            <div class="wside opp"><span class="wface">❓</span><span class="wname" id="waitOppName">기다리는 중</span></div>
+          </div>
+          <p class="duel-sub" id="waitNote">상대를 기다리는 중…</p>
+          <button type="button" class="act primary duel-main" id="btnReady" disabled>✋ 준비 완료</button>
+        </div>
+      </section>
+
+      <div class="versus" id="versus" hidden>
+        <div class="vcard me">
+          <span class="vlabel">나</span>
+          <span class="vface" id="myFace"></span>
+          <span class="vtext"><b id="myAnimal">병아리</b><span id="myDuelScore">0점</span></span>
+        </div>
+        <span class="vsep" aria-hidden="true">VS</span>
+        <div class="vcard opp" id="oppCard">
+          <span class="vlabel">상대</span>
+          <span class="vface" id="oppFace"></span>
+          <span class="vtext"><b id="oppAnimal">—</b><span id="oppDuelScore">0점</span></span>
+        </div>
+      </div>
+      <p class="duel-status" id="duelStatus" hidden></p>
+
       <div class="board-wrap" id="boardWrap">
         <div class="board" id="board">
           <div class="grid" id="grid"></div>
@@ -47,6 +114,29 @@ __STYLE__
         </div>
         <div class="toast" id="toast" role="status" aria-live="polite"></div>
         <div class="overlay" id="overlay" hidden></div>
+        <div class="countdown" id="countdown" hidden>
+          <div class="cd-num" id="cdNum">3</div>
+          <div class="cd-tip" id="cdTip">동시에 시작!</div>
+        </div>
+        <div class="overlay duel-over" id="duelOver" hidden>
+          <div class="sheet">
+            <div class="res-face" id="resFace"></div>
+            <h3 id="resTitle">🏆 이겼어요!</h3>
+            <div class="nums">
+              <div><span>내 최고</span><b id="resMyBest">—</b></div>
+              <div><span>상대 최고</span><b id="resOppBest">—</b></div>
+            </div>
+            <div class="nums">
+              <div><span>내 점수</span><b id="resMyScore">0</b></div>
+              <div><span>상대 점수</span><b id="resOppScore">0</b></div>
+            </div>
+            <p id="resRule">더 높은 동물을 만든 사람이 이겨요.</p>
+            <div class="btns">
+              <button type="button" class="act" id="btnRematch">다시 대전하기</button>
+              <button type="button" class="act primary" id="btnExitDuel">나가기</button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="pad" role="group" aria-label="방향 버튼">
@@ -67,11 +157,15 @@ __STYLE__
 
       <div class="actions">
         <button class="act" id="btnUndo" type="button">↩︎ 되돌리기</button>
-        <button class="act primary" id="btnNew" type="button">✨ 새 게임</button>
         <div class="mode" role="group" aria-label="판 크기">
           <button type="button" data-size="4" class="on" aria-pressed="true">4×4</button>
           <button type="button" data-size="5" aria-pressed="false" aria-label="5×5 쉬움" title="5×5 쉬움 모드">5×5<em>쉬움</em></button>
         </div>
+      </div>
+
+      <div class="actions duel-acts" id="duelActions" hidden>
+        <button type="button" class="act" id="btnForfeit" hidden>🏳️ 그만하기</button>
+        <button type="button" class="act" id="btnLeaveRoom" hidden>나가기</button>
       </div>
 
     </section>
@@ -104,6 +198,9 @@ __ART__
 </script>
 <script>
 __APP__
+</script>
+<script>
+__DUEL__
 </script>
 </body>
 </html>

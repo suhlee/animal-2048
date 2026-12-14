@@ -8,6 +8,8 @@
   sounds/merge.mp3  같은 동물이 합쳐질 때 (귀여운 뽁)
   sounds/evolve.mp3 새 동물이 도감에 등록될 때 (반짝이는 아르페지오)
   sounds/win.mp3    2048 유니콘 탄생 (팡파레)
+  sounds/tick.mp3   대전 3·2·1 카운트다운 (짧은 톡)
+  sounds/alert.mp3  대전 중 상대가 더 높은 동물을 만들었을 때 (두 음 알림)
 
 사용법: python3 tools/generate_sounds.py
 """
@@ -472,6 +474,53 @@ def sfx_win() -> np.ndarray:
     return stereo(left * fade, right * fade)
 
 
+def sfx_tick() -> np.ndarray:
+    """카운트다운 3·2·1 — 나무뽕 소리 같은 짧고 또렷한 '톡'."""
+    dur = 0.16
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    body = (
+        np.sin(2 * np.pi * 880 * t) * np.exp(-t * 42)
+        + 0.35 * np.sin(2 * np.pi * 1760 * t) * np.exp(-t * 60)
+        + 0.18 * np.sin(2 * np.pi * 2640 * t) * np.exp(-t * 80)
+    )
+    click = bright_noise(n) * np.exp(-t * 90) * 0.25
+    sig = attack(body + click, 0.001)
+    return stereo(sig * 0.62, np.roll(sig, 8) * 0.60)
+
+
+def sfx_alert() -> np.ndarray:
+    """상대가 더 높은 동물을 만들었을 때 — 가볍고 따뜻한 두 음 종소리."""
+    total = 0.72
+    n = int(total * SR)
+    left = np.zeros(n)
+    right = np.zeros(n)
+
+    def put(sig: np.ndarray, start: float, gl: float, gr: float) -> None:
+        i = int(start * SR)
+        if i >= n:
+            return
+        m = min(n, i + len(sig))
+        left[i:m] += sig[: m - i] * gl
+        right[i:m] += sig[: m - i] * gr
+
+    # 도 → 솔 (살짝 위로 올라가는 알림)
+    put(music_box(midi(84), 0.55, bright=0.85), 0.0, 0.30, 0.26)
+    put(music_box(midi(91), 0.62, bright=0.95), 0.135, 0.34, 0.30)
+    put(music_box(midi(96), 0.30, bright=1.0), 0.135, 0.10, 0.12)
+
+    # 잔잔한 잔향
+    delay = int(0.016 * SR)
+    left = left + 0.16 * np.roll(right, delay)
+    right = right + 0.16 * np.roll(left, -delay)
+
+    tail = int(0.12 * SR)
+    fade = np.linspace(1, 0, tail) ** 1.5
+    left[-tail:] *= fade
+    right[-tail:] *= fade
+    return stereo(left, right)
+
+
 def normalize(x: np.ndarray, peak: float = 0.86) -> np.ndarray:
     m = np.abs(x).max()
     return x * (peak / max(m, 1e-9))
@@ -484,6 +533,8 @@ def main() -> None:
     write_mp3(normalize(sfx_merge(), 0.66), "merge.mp3", bitrate="160k")
     write_mp3(normalize(sfx_evolve(), 0.68), "evolve.mp3", bitrate="160k")
     write_mp3(normalize(sfx_win(), 0.62), "win.mp3", bitrate="128k")
+    write_mp3(normalize(sfx_tick(), 0.58), "tick.mp3", bitrate="128k")
+    write_mp3(normalize(sfx_alert(), 0.58), "alert.mp3", bitrate="128k")
     print(f"  → {OUT}")
 
 

@@ -30,7 +30,8 @@ def build() -> str:
     html = html.replace("__CORE__", BANNER + read("animal-core.js").strip())
     html = html.replace("__ART__", BANNER + read("animals.js").strip())
     html = html.replace("__APP__", BANNER + read("app.js").strip())
-    for marker in ("__STYLE__", "__CORE__", "__ART__", "__APP__"):
+    html = html.replace("__DUEL__", BANNER + read("duel.js").strip())
+    for marker in ("__STYLE__", "__CORE__", "__ART__", "__APP__", "__DUEL__"):
         if marker in html:
             raise SystemExit(f"치환 실패: {marker}")
     out = os.path.join(ROOT, "index.html")
@@ -45,10 +46,17 @@ def sync_mini_app() -> None:
     dst_sounds = os.path.join(MINI_DIR, "sounds")
     os.makedirs(MINI_DIR, exist_ok=True)
     shutil.copy2(os.path.join(ROOT, "index.html"), os.path.join(MINI_DIR, "index.html"))
+    app_py = os.path.join(ROOT, "app.py")
+    if os.path.isfile(app_py):
+        shutil.copy2(app_py, os.path.join(MINI_DIR, "app.py"))
     if os.path.isdir(dst_sounds):
         shutil.rmtree(dst_sounds)
     shutil.copytree(src_sounds, dst_sounds)
-    print(f"  ✔ mini-apps/animal-2048/ (index.html + {len(os.listdir(dst_sounds))}개 사운드)")
+    parts = ["index.html"]
+    if os.path.isfile(os.path.join(MINI_DIR, "app.py")):
+        parts.append("app.py")
+    parts.append(f"{len(os.listdir(dst_sounds))}개 사운드")
+    print(f"  ✔ mini-apps/animal-2048/ ({' + '.join(parts)})")
 
 
 def main() -> None:

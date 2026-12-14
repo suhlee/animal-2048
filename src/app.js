@@ -1,4 +1,14 @@
 /* 동물 진화 2048 — 화면·조작·소리
+ *
+ * 타일 움직임은 오리지널 2048(Gabriele Cirulli)의 구조를 그대로 따른다.
+ *   · 타일마다 고유 id 를 계속 들고 다니고, 이동할 때 previousPosition 이 생긴다.
+ *   · 미끄러짐 = transform: translate3d(...) 을 목적지로 바꾸는 100ms ease-in-out 전환.
+ *   · 합체 결과 타일은 미끄러지는 동안 scale(0) 로 숨고, 착지(100ms) 순간
+ *     scale(0) → scale(1.2) → scale(1) 팝으로 나타난다.
+ *   · 흡수된 타일은 목적지까지 같이 미끄러진 뒤 착지 순간 지운다(유령 타일).
+ *   · 새로 생기는 타일은 착지 뒤에 scale(0) → scale(1) 로 톡 나타난다.
+ * 그래서 손가락을 빠르게 연달아 밀어도 타일이 순간이동하지 않고,
+ * 진행 중이던 미끄러짐에서 곧바로 다음 칸으로 방향만 꺾인다.
  */
 (function () {
   'use strict';
@@ -6,6 +16,8 @@
   var C = window.Animal2048;
   var ART = window.AnimalArt;
   var ORDER = ART.ORDER;
+
+  var SLIDE_MS = 100;      // 미끄러짐 시간 (오리지널과 같은 100ms)
 
   /* ── 저장 ─────────────────────────────────────────────── */
   var KEY = {
@@ -51,14 +63,16 @@
   var best = { 4: 0, 5: 0 };
   var dex = {};
   var history = [];
-  var tileMap = new Map();
   var cellSize = 72;
   var gap = 8;
-  var animTimer = null;
-  var pendingMerges = [];
   var sheetMode = null;
-  var pendingWin = false;
   var toastTimer = null;
+
+  /* 타일 레이어 */
+  var tileMap = new Map();     // id -> { el, r, c, value, isNew, isPop, isMerging }
+  var ghosts = [];             // 합체에 흡수되어 곧 사라질 타일 요소
+  var settleTimer = null;      // 착지 후처리 예약
+  var pendingLand = null;      // 착지 때 처리할 이동 결과
 
   /* ── 소리 ─────────────────────────────────────────────── */
   var bgmEl = null;
@@ -82,7 +96,7 @@
         try {
           var a = new Audio('sounds/' + name + '.mp3');
           a.preload = 'auto';
-          a.volume = name === 'slide' ? 0.42 : (name === 'win' ? 0.7 : 0.68);
+          a.volume = name === 'slide' ? 0.42 : (name === 'win' ? 0.7 : 0.72);
           pool.push(a);
         } catch (e) { /* 소리 없이도 게임은 된다 */ }
       }
@@ -119,8 +133,10 @@
   }
 
   var sfxCount = { slide: 0, merge: 0, evolve: 0, win: 0 };
+  var lastSfx = null;      // 마지막 효과음이 실제로 울렸는지 확인용
 
-  function sfx(name) {
+  /* rate 를 주면 그만큼 빠르고 높게 재생한다 (합체 음을 값에 따라 올려 신나게) */
+  function sfx(name, rate) {
     if (!sfxOn || !audioUnlocked) return;
     if (sfxCount[name] !== undefined) sfxCount[name]++;
     var pool = pools[name];
@@ -128,8 +144,22 @@
     var a = pool[poolIdx[name]++ % pool.length];
     try {
       a.currentTime = 0;
+      var r = rate || 1;
+      if (Math.abs(a.playbackRate - r) > 0.001) {
+        // 음정도 같이 올라가도록 (보통은 pitch 보존이 기본)
+        try { a.preservesPitch = false; } catch (e1) {}
+        try { a.webkitPreservesPitch = false; } catch (e2) {}
+        try { a.mozPreservesPitch = false; } catch (e3) {}
+        a.playbackRate = r;
+      }
       var p = a.play();
-      if (p && p.catch) p.catch(function () {});
+      if (p && p.then) {
+        p.then(function () {
+          lastSfx = { name: name, rate: a.playbackRate, at: a.currentTime, paused: a.paused };
+        }).catch(function (err) {
+          lastSfx = { name: name, error: String(err && err.name || err) };
+        });
+      }
     } catch (e) {}
   }
 
@@ -172,6 +202,7 @@
 
     tilesEl.classList.add('noanim');
     tileMap.forEach(function (rec) { placeEl(rec.el, rec.r, rec.c); });
+    ghosts.forEach(function (g) { placeEl(g.el, g.r, g.c); });
     void tilesEl.offsetWidth;
     tilesEl.classList.remove('noanim');
   }
@@ -197,13 +228,28 @@
       '<span class="num">' + value + '</span></div>';
   }
 
-  function createTile(tile, animate) {
+  /* 타일 클래스: 값 + 이번 수에서의 연출 상태 */
+  function classFor(rec) {
+    return 'tile v-' + rec.value +
+      (rec.isNew ? ' new' : '') +
+      (rec.isPop ? ' pop' : '') +
+      (rec.isMerging ? ' merging' : '');
+  }
+
+  function refreshClass(rec) {
+    rec.el.className = classFor(rec);
+  }
+
+  function createTile(tile, isNew) {
     var el = document.createElement('div');
-    el.className = 'tile v-' + tile.value + (animate ? ' spawn' : '');
+    var rec = {
+      el: el, r: tile.r, c: tile.c, value: tile.value,
+      isNew: !!isNew, isPop: false, isMerging: false
+    };
     el.dataset.id = String(tile.id);
+    el.className = classFor(rec);
     paintTile(el, tile.value);
     el.innerHTML = tileHTML(tile.value);
-    var rec = { el: el, r: tile.r, c: tile.c, value: tile.value };
     tileMap.set(tile.id, rec);
     tilesEl.appendChild(el);
     placeEl(el, tile.r, tile.c);
@@ -213,7 +259,6 @@
 
   function setTileValue(rec, value) {
     rec.value = value;
-    rec.el.className = 'tile v-' + value;
     paintTile(rec.el, value);
     var face = rec.el.querySelector('.face');
     var num = rec.el.querySelector('.num');
@@ -221,7 +266,18 @@
     if (num) num.textContent = value;
   }
 
+  function removeGhosts() {
+    while (ghosts.length) {
+      var g = ghosts.pop();
+      if (g.el.parentNode) g.el.parentNode.removeChild(g.el);
+    }
+  }
+
+  /* 이동 연출 없이 현재 상태 그대로 다시 그린다 (시작·되돌리기·새 게임) */
   function rebuildTiles() {
+    if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
+    pendingLand = null;
+    removeGhosts();
     tilesEl.innerHTML = '';
     tileMap.clear();
     game.tiles.forEach(function (t) { createTile(t, false); });
@@ -311,9 +367,6 @@
   /* ── 판 ───────────────────────────────────────────────── */
   function newGame(size) {
     size = (size === 5 || size === 4) ? size : (game ? game.size : 4);
-    if (animTimer) { clearTimeout(animTimer); animTimer = null; }
-    pendingMerges = [];
-    pendingWin = false;
     game = C.createState(size);
     history = [];
     hideSheet();
@@ -329,10 +382,12 @@
     saveGame();
   }
 
+  /* 한 번의 이동: state 는 곧바로 확정하고, 화면은 100ms 미끄러짐 뒤 착지한다. */
   function move(dir) {
     if (!game || sheetMode) return;
-    if (animTimer) finalize();
-    if (sheetMode) return;   // 직전 이동이 승리·게임오버 시트를 띄웠으면 멈춘다
+    settle();                 // 직전 이동의 착지 처리가 남아 있으면 지금 끝낸다
+    if (sheetMode) return;    // 그 처리에서 승리·게임오버 시트가 떴으면 멈춘다
+
     var before = C.snapshot(game);
     var res = C.applyMove(game, dir);
     if (!res.moved) { bump(); return; }
@@ -341,71 +396,125 @@
     if (history.length > 30) history.shift();
     updateUndo();
 
-    res.slides.forEach(function (s) {
-      var rec = tileMap.get(s.id);
-      if (!rec) return;
-      rec.r = s.to.r;
-      rec.c = s.to.c;
-      placeEl(rec.el, s.to.r, s.to.c);
-    });
-
-    if (res.spawned) createTile(res.spawned, true);
-
-    pendingMerges = res.merges;
-    pendingWin = !!res.won;
+    slideInto(res);
     sfx('slide');
 
     updateScore(res.gained > 0);
     updateMoves();
     checkBest();
+    saveGame();
 
-    animTimer = setTimeout(finalize, 130);
+    pendingLand = res;
+    settleTimer = setTimeout(land, SLIDE_MS);
   }
 
-  function finalize() {
-    if (animTimer) { clearTimeout(animTimer); animTimer = null; }
-    var merges = pendingMerges;
-    pendingMerges = [];
-    var evolved = 0;
+  /* 미끄러짐 시작: 모든 타일을 previousPosition 에서 목적지로 옮긴다. */
+  function slideInto(res) {
+    var i;
 
-    merges.forEach(function (m) {
-      var dead = tileMap.get(m.absorbedId);
-      if (dead) {
-        var el = dead.el;
-        el.classList.add('gone');
-        tileMap.delete(m.absorbedId);
-        setTimeout(function () {
-          if (el.parentNode) el.parentNode.removeChild(el);
-        }, 170);
-      }
-      var rec = tileMap.get(m.id);
-      if (rec) {
-        setTileValue(rec, m.value);
-        rec.el.classList.remove('pop');
-        void rec.el.offsetWidth;
-        rec.el.classList.add('pop');
-        if (discover(m.value)) evolved = m.value;
+    /* 지난 수의 연출 클래스 정리 (남아 있으면 애니메이션이 다시 돌아 보인다) */
+    tileMap.forEach(function (rec) {
+      if (rec.isNew || rec.isPop) {
+        rec.isNew = false;
+        rec.isPop = false;
+        refreshClass(rec);
       }
     });
 
-    if (merges.length) {
+    /* 합체 결과 타일은 미끄러지는 동안 보이지 않는다 → 착지 때 팝 */
+    for (i = 0; i < game.tiles.length; i++) {
+      var t = game.tiles[i];
+      if (!t.mergedFrom) continue;
+      var mrec = tileMap.get(t.id);
+      if (!mrec) continue;
+      mrec.isMerging = true;
+      refreshClass(mrec);
+    }
+
+    /* 흡수되는 타일 → 유령: 목적지까지 함께 미끄러졌다가 착지 때 사라진다 */
+    for (i = 0; i < res.merges.length; i++) {
+      var m = res.merges[i];
+      var arec = tileMap.get(m.absorbedId);
+      if (!arec) continue;
+      tileMap.delete(m.absorbedId);
+      arec.el.classList.add('ghost');
+      ghosts.push({ el: arec.el, r: m.r, c: m.c });
+      if (arec.r !== m.r || arec.c !== m.c) {
+        arec.r = m.r;
+        arec.c = m.c;
+        placeEl(arec.el, m.r, m.c);
+      }
+    }
+
+    /* 새 타일: 착지 뒤에 톡 나타난다 (CSS 지연 100ms) */
+    if (res.spawned) createTile(res.spawned, true);
+
+    /* 살아남은 타일 이동 */
+    for (i = 0; i < res.slides.length; i++) {
+      var s = res.slides[i];
+      var rec = tileMap.get(s.id);
+      if (!rec) continue;
+      if (rec.r === s.to.r && rec.c === s.to.c) continue;
+      rec.r = s.to.r;
+      rec.c = s.to.c;
+      placeEl(rec.el, s.to.r, s.to.c);
+    }
+  }
+
+  /* 착지(100ms): 유령을 지우고 합체 결과를 팝시키며 소리·도감·시트를 처리한다. */
+  function land() {
+    if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
+    var res = pendingLand;
+    pendingLand = null;
+    if (!res) return;
+
+    removeGhosts();
+
+    var evolved = 0;
+    for (var i = 0; i < res.merges.length; i++) {
+      var m = res.merges[i];
+      var rec = tileMap.get(m.id);
+      if (!rec) continue;
+      rec.isMerging = false;
+      rec.isPop = true;
+      setTileValue(rec, m.value);
+      refreshClass(rec);           // v-<새 값> + pop → scale(0)→1.2→1
+      if (discover(m.value)) evolved = Math.max(evolved, m.value);
+    }
+
+    if (res.merges.length) {
       if (evolved) {
         sfx('evolve');
         dexFlash('새 동물! ' + ART.name(evolved));
       } else {
-        sfx('merge');
+        mergeSfx(res.merges);
       }
     }
 
     updateBestLabel();
     saveGame();
 
-    if (pendingWin) {
-      pendingWin = false;
+    if (res.won) {
       showWin();
     } else if (game.over) {
       showGameOver();
     }
+  }
+
+  /* 합체음: 합쳐진 동물이 클수록 음을 조금씩 올려 연달아 합칠수록 신나게 */
+  function mergeSfx(merges) {
+    var list = merges.slice().sort(function (a, b) { return a.value - b.value; });
+    list.slice(0, 3).forEach(function (m, k) {
+      var step = Math.max(0, Math.round(Math.log(m.value / 4) / Math.LN2));  // 4:0, 8:1, 16:2 …
+      var rate = Math.min(1.34, 1 + step * 0.052 + k * 0.03);
+      var jitter = 0.985 + Math.random() * 0.03;
+      setTimeout(function () { sfx('merge', rate * jitter); }, k * 55);
+    });
+  }
+
+  function settle() {
+    if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
+    if (pendingLand) land();
   }
 
   function bump() {
@@ -419,8 +528,7 @@
       bump();
       return;
     }
-    if (animTimer) { clearTimeout(animTimer); animTimer = null; }
-    pendingMerges = [];
+    settle();                 // 진행 중이던 연출을 먼저 마무리
     var snap = history.pop();
     C.restore(game, snap);
     hideSheet();
@@ -620,7 +728,7 @@
     btnSfx.addEventListener('click', function () {
       if (!audioUnlocked) unlockAudio();
       setSfx(!sfxOn);
-      if (sfxOn) setTimeout(function () { sfx('merge'); }, 30);
+      if (sfxOn) setTimeout(function () { sfx('merge', 1.06); }, 30);
     });
     btnUndo.addEventListener('click', function () { if (!sheetMode) undo(); });
     btnNew.addEventListener('click', function () { if (!sheetMode) askNewGame(game.size); });
@@ -707,20 +815,44 @@
         best: best[game.size],
         over: game.over,
         won: game.won,
-        tiles: game.tiles.map(function (t) { return { r: t.r, c: t.c, value: t.value }; }),
+        tiles: game.tiles.map(function (t) { return { r: t.r, c: t.c, value: t.value, id: t.id }; }),
         dex: Object.keys(dex).map(Number).sort(function (a, b) { return a - b; }),
         domTiles: tileMap.size,
+        ghosts: ghosts.length,
+        animating: !!pendingLand,
         sheet: sheetMode
       };
     },
+    /* 화면 타일과 게임 상태가 어긋나지 않았는지 확인하기 위한 정보 */
+    tileNodes: function () {
+      var out = [];
+      tileMap.forEach(function (rec, id) {
+        var inner = rec.el.querySelector('.tile-inner');
+        var expX = gap + rec.c * (cellSize + gap);
+        var expY = gap + rec.r * (cellSize + gap);
+        out.push({
+          id: id,
+          r: rec.r,
+          c: rec.c,
+          value: rec.value,
+          cls: rec.el.className,
+          tf: window.getComputedStyle(rec.el).transform,
+          inner: inner ? window.getComputedStyle(inner).transform : '',
+          innerOpacity: inner ? window.getComputedStyle(inner).opacity : '',
+          ex: Math.round(expX * 100) / 100,
+          ey: Math.round(expY * 100) / 100
+        });
+      });
+      return out;
+    },
+    ghostCount: function () { return document.querySelectorAll('#tiles .tile.ghost').length; },
+    geometry: function () { return { gap: gap, cell: cellSize }; },
     move: move,
     undo: undo,
     newGame: newGame,
+    land: land,
     setBoard: function (rows, score) {
       var size = rows.length;
-      if (animTimer) { clearTimeout(animTimer); animTimer = null; }
-      pendingMerges = [];
-      pendingWin = false;
       hideSheet();
       game = {
         size: size, tiles: [], score: score || 0, moves: 0,
@@ -753,7 +885,9 @@
       };
     },
     /** 효과음이 실제로 재생됐는지 확인하기 위한 계수 */
-    counters: function () { return sfxCount; }
+    counters: function () { return sfxCount; },
+    /** 마지막 효과음의 실제 재생 상태 (재생 시작/속도/실패) */
+    lastSfx: function () { return lastSfx; }
   };
 
   if (document.readyState === 'loading') {

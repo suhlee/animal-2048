@@ -17,8 +17,10 @@
     if (typeof n === 'number' && n >= uid) uid = n + 1;
   }
 
+  /* 타일 한 장. 오리지널 2048 처럼 previousPosition(직전 칸)과
+   * mergedFrom(합쳐진 두 타일)을 함께 들고 다녀 화면이 미끄러짐을 그릴 수 있게 한다. */
   function makeTile(r, c, value) {
-    return { id: nextId(), r: r, c: c, value: value };
+    return { id: nextId(), r: r, c: c, value: value, previousPosition: null, mergedFrom: null };
   }
 
   function createState(size) {
@@ -82,8 +84,9 @@
   }
 
   /* 한 번의 이동. state 를 직접 갱신하고 애니메이션 정보를 돌려준다.
-   * 반환: { moved, slides:[{id,from:{r,c},to:{r,c}}], merges:[{id,absorbedId,r,c,value}],
-   *         gained, spawned, won, over } */
+   * state.tiles 의 각 타일은 { id, r, c, value, previousPosition, mergedFrom } 를 갖는다.
+   * 반환: { moved, slides:[{id,from:{r,c},to:{r,c}}],
+   *         merges:[{id,absorbedId,r,c,value,from}], gained, spawned, won, over } */
   function applyMove(state, dir, rng) {
     if (!state || state.over) return { moved: false };
     if (!lineCoords(state.size, dir)) return { moved: false };
@@ -109,27 +112,38 @@
         t = items[i];
         var last = groups[groups.length - 1];
         if (last && !last.merged && last.value === t.value) {
-          last.value = t.value * 2;
           last.merged = true;
           last.absorbed = t;
+          last.next = t.value * 2;
         } else {
-          groups.push({ value: t.value, first: t, merged: false, absorbed: null });
+          groups.push({ value: t.value, next: t.value, first: t, merged: false, absorbed: null });
         }
       }
       for (i = 0; i < groups.length; i++) {
         var g = groups[i];
         var pos = line[i];
-        slides.push({ id: g.first.id, from: { r: g.first.r, c: g.first.c }, to: { r: pos.r, c: pos.c } });
+        var from = { r: g.first.r, c: g.first.c };
+        var to = { r: pos.r, c: pos.c };
+        var tile = {
+          id: g.first.id, r: to.r, c: to.c, value: g.next,
+          previousPosition: from,
+          mergedFrom: null
+        };
+        slides.push({ id: g.first.id, from: from, to: to });
         if (g.merged) {
-          slides.push({
-            id: g.absorbed.id,
-            from: { r: g.absorbed.r, c: g.absorbed.c },
-            to: { r: pos.r, c: pos.c }
+          var srcFrom = { r: g.absorbed.r, c: g.absorbed.c };
+          tile.mergedFrom = [
+            { id: g.first.id, value: g.value, previousPosition: from },
+            { id: g.absorbed.id, value: g.absorbed.value, previousPosition: srcFrom }
+          ];
+          slides.push({ id: g.absorbed.id, from: srcFrom, to: to });
+          merges.push({
+            id: g.first.id, absorbedId: g.absorbed.id,
+            r: to.r, c: to.c, value: g.next, from: g.value
           });
-          merges.push({ id: g.first.id, absorbedId: g.absorbed.id, r: pos.r, c: pos.c, value: g.value });
-          gained += g.value;
+          gained += g.next;
         }
-        survivors.push({ id: g.first.id, r: pos.r, c: pos.c, value: g.value });
+        survivors.push(tile);
       }
     }
 
@@ -251,7 +265,7 @@
       if (r < 0 || c < 0 || r >= state.size || c >= state.size) continue;
       var id = t.length > 3 ? t[3] : nextId();
       if (id >= uid) uid = id + 1;
-      state.tiles.push({ id: id, r: r, c: c, value: value });
+      state.tiles.push({ id: id, r: r, c: c, value: value, previousPosition: null, mergedFrom: null });
     }
     return state;
   }

@@ -109,6 +109,33 @@
   ok(spawned && values(s)[spawned.r][spawned.c] === spawned.value, '새 타일이 빈 칸에 놓임');
   eq(spawned ? (spawned.value === 2 || spawned.value === 4) : false, true, '새 타일 값 2 또는 4');
 
+  // ---------------------------------------------------------------- 이전 위치·합체 정보 (연출용)
+  s = board([[4, 2, 2, 0]]);
+  res = C.applyMove(s, 'left', fixed);
+  var merged = null, stay = null;
+  for (var q = 0; q < s.tiles.length; q++) {
+    if (s.tiles[q].mergedFrom) merged = s.tiles[q];
+    else if (s.tiles[q].value === 4) stay = s.tiles[q];
+  }
+  ok(!!merged, '합체 결과 타일에 mergedFrom 이 있다');
+  eq(merged ? merged.mergedFrom.length : 0, 2, 'mergedFrom 은 두 타일');
+  eq(merged ? merged.mergedFrom.map(function (m) { return m.value; }) : null, [2, 2], 'mergedFrom 은 합쳐지기 전 값을 들고 있다');
+  eq(merged ? merged.mergedFrom.map(function (m) { return m.previousPosition.c; }) : null, [1, 2], 'mergedFrom 은 각자의 이전 칸을 들고 있다');
+  eq(merged ? merged.previousPosition : null, { r: 0, c: 1 }, '결과 타일도 previousPosition 을 갖는다');
+  eq(res.merges.length ? res.merges[0].from : null, 2, '합체 정보에 합쳐지기 전 값');
+  var absorbedId = merged ? merged.mergedFrom[1].id : -1;
+  ok(res.slides.some(function (sl) { return sl.id === absorbedId && sl.to.c === 1; }), '흡수된 타일도 목적지까지 미끄러진다');
+  ok(stay && stay.previousPosition.r === stay.r && stay.previousPosition.c === stay.c, '움직이지 않은 타일은 previousPosition 이 제자리');
+  ok(res.spawned && res.spawned.previousPosition === null, '이동 뒤 생긴 타일은 previousPosition 이 없다');
+  eq(C.makeTile(0, 0, 2).previousPosition, null, '새로 만든 타일은 previousPosition 이 null');
+
+  // 합체가 여러 건이면 각각 정보가 남는다
+  s = board([[2, 2, 8, 8], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
+  res = C.applyMove(s, 'left', fixed);
+  eq(res.merges.length, 2, '한 번에 두 건 합체');
+  eq(res.merges.map(function (m) { return m.value; }).sort(function (a, b) { return a - b; }), [4, 16], '합체별 결과 값');
+  eq(values(s)[0].slice(0, 2), [4, 16], '두 합체 결과가 나란히');
+
   // ---------------------------------------------------------------- 판 종료
   var stuck = board([[2, 4, 2, 4], [4, 2, 4, 2], [2, 4, 2, 4], [4, 2, 4, 2]]);
   eq(C.canMove(stuck), false, '빈 칸 없고 합체 불가 → 이동 불가');

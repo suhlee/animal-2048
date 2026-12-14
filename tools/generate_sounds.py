@@ -311,44 +311,129 @@ def sfx_slide() -> np.ndarray:
 
 
 def sfx_merge() -> np.ndarray:
-    """귀여운 뽁: 음이 살짝 올라가는 짧은 마림바."""
-    dur = 0.20
-    n = int(dur * SR)
-    t = np.arange(n) / SR
-    f0, f1 = 520.0, 830.0
-    f = f0 * (f1 / f0) ** (t / dur)
+    """합체: 반짝이는 실로폰 화음 팝 + 올라가는 차임 (신나게!)
+
+    "뽁" 하는 몸통 + 도-미-솔-도 종소리 화음 + G-A-C-E 상승 차임 + 별가루.
+    app.js 가 합쳐진 동물이 클수록 playbackRate 를 올려 재생하므로,
+    같은 소리도 단계가 올라갈수록 점점 높고 신나게 들린다.
+    """
+    total = 0.52
+    n = int(total * SR)
+    left = np.zeros(n)
+    right = np.zeros(n)
+
+    def put(sig: np.ndarray, start: float, gl: float, gr: float) -> None:
+        i = int(start * SR)
+        if i >= n:
+            return
+        m = min(n, i + len(sig))
+        left[i:m] += sig[: m - i] * gl
+        right[i:m] += sig[: m - i] * gr
+
+    # 1) 몸통 — 살짝 올라가는 짧고 쫀득한 '뽁' ---------------------------------
+    body_dur = 0.12
+    bn = int(body_dur * SR)
+    bt = np.arange(bn) / SR
+    f = 320.0 * (640.0 / 320.0) ** ((bt / body_dur) ** 0.8)
     phase = 2 * np.pi * np.cumsum(f) / SR
-    sig = np.sin(phase) * np.exp(-t * 17)
-    sig += 0.35 * np.sin(2 * phase) * np.exp(-t * 26)
-    pop = bright_noise(n) * np.exp(-t * 150) * 0.18
-    out = sig * 0.5 + pop
-    return stereo(out, np.roll(out, 8) * 0.92)
+    body = (
+        np.sin(phase) * np.exp(-bt * 23)
+        + 0.40 * np.sin(2.02 * phase) * np.exp(-bt * 30)
+        + 0.15 * np.sin(3.01 * phase) * np.exp(-bt * 42)
+    )
+    put(attack(body, 0.002), 0.0, 0.62, 0.60)
+
+    # 터지는 순간의 짧은 클릭 (아주 살짝 둥글게)
+    cn = int(0.030 * SR)
+    click = (bright_noise(cn) * 0.55 + smooth_noise(cn, 5) * 0.45) * np.exp(-np.arange(cn) / SR * 115)
+    put(attack(click, 0.0015), 0.0, 0.12, 0.11)
+
+    # 2) 반짝 화음 — 도-미-솔-도 (위 음이 아주 살짝 늦게, 반짝) -----------------
+    for i, note in enumerate((84, 88, 91, 96)):
+        start = 0.004 + i * 0.011
+        put(music_box(midi(note), 0.44, bright=1.0), start, 0.21 - i * 0.022, 0.18 - i * 0.016)
+        put(music_box(midi(note + 12), 0.22, bright=1.0), start, 0.062, 0.070)
+
+    # 3) 올라가는 차임 — G6 A6 C7 E7 (신나는 상승) ----------------------------
+    for i, note in enumerate((91, 93, 96, 100)):
+        start = 0.052 + i * 0.040
+        put(music_box(midi(note), 0.34, bright=0.95), start, 0.16, 0.14)
+        put(music_box(midi(note + 12), 0.18, bright=1.0), start, 0.048, 0.058)
+
+    # 4) 별가루 — 위에서 반짝반짝 흩어지는 고음 --------------------------------
+    for i, start in enumerate((0.09, 0.13, 0.17, 0.22, 0.27, 0.32, 0.38, 0.44)):
+        note = 100 + (i * 5) % 14
+        sig = music_box(midi(note), 0.18, bright=1.0)
+        put(sig, start, 0.055 + 0.02 * (i % 3), 0.075 + 0.015 * (i % 2))
+
+    # 5) 살짝의 공간감 -------------------------------------------------------
+    delay = int(0.017 * SR)
+    left = left + 0.18 * np.roll(right, delay)
+    right = right + 0.18 * np.roll(left, -delay)
+
+    # 고역을 올려 종소리의 반짝임을 살린다
+    left = high_shelf(left, 3600, 3.4)
+    right = high_shelf(right, 3600, 3.4)
+
+    # 끝이 뚝 끊기지 않게 짧은 페이드
+    tail = int(0.05 * SR)
+    fade = np.linspace(1, 0, tail) ** 1.5
+    left[-tail:] *= fade
+    right[-tail:] *= fade
+    return stereo(left, right)
 
 
 def sfx_evolve() -> np.ndarray:
-    """새 동물 등록: 반짝반짝 올라가는 아르페지오 + 고음 반짝임."""
-    total = 0.95
+    """새 동물 등장: 화려하게 올라가는 아르페지오 + 반짝이 폭죽 ------------------"""
+    total = 1.25
     n = int(total * SR)
-    buf = np.zeros(n)
-    notes = [72, 76, 79, 84, 88, 91]  # C E G C E G
-    for i, note in enumerate(notes):
-        start = i * 0.085
-        dur = total - start
-        sig = music_box(midi(note), dur, bright=0.85)
-        m = min(n, int(start * SR) + len(sig))
-        buf[int(start * SR):m] += sig[: m - int(start * SR)] * (0.30 - i * 0.02)
-    # 고음 반짝임
-    for i in range(14):
-        start = 0.05 + i * 0.06
-        if start >= total:
-            break
-        f = midi(96 + (i % 5) * 2)
-        sig = music_box(f, 0.25, bright=1.0)
-        m = min(n, int(start * SR) + len(sig))
-        buf[int(start * SR):m] += sig[: m - int(start * SR)] * 0.05
-    pad = bright_noise(n) * np.exp(-np.arange(n) / SR * 3.5) * 0.02
-    buf = buf + pad
-    return stereo(buf, np.roll(buf, 40) * 0.85)
+    left = np.zeros(n)
+    right = np.zeros(n)
+
+    def put(sig: np.ndarray, start: float, gl: float, gr: float) -> None:
+        i = int(start * SR)
+        if i >= n:
+            return
+        m = min(n, i + len(sig))
+        left[i:m] += sig[: m - i] * gl
+        right[i:m] += sig[: m - i] * gr
+
+    # 올라가는 아르페지오 (도-미-솔-도-미-솔-도)
+    arp = (72, 76, 79, 84, 88, 91, 96)
+    for i, note in enumerate(arp):
+        start = i * 0.072
+        put(music_box(midi(note), 1.25 - start, bright=0.9), start, 0.26 - i * 0.012, 0.22 - i * 0.010)
+        put(music_box(midi(note + 12), 0.5, bright=1.0), start, 0.070, 0.080)
+
+    # 반짝이 폭죽: 위쪽으로 흩어지는 고음 종들
+    rng2 = np.random.default_rng(7)
+    for i in range(26):
+        start = 0.10 + i * 0.036 + float(rng2.random() * 0.02)
+        note = 96 + int(rng2.integers(0, 16))
+        pan = 0.05 + 0.05 * float(rng2.random())
+        sig = music_box(midi(note), 0.30, bright=1.0)
+        put(sig, start, pan * 0.8, pan * 1.15)
+
+    # 마지막을 장식하는 높은 반짝임 화음
+    for k, note in enumerate((96, 100, 103, 108)):
+        put(music_box(midi(note), 0.75, bright=1.0), 0.62 + 0.014 * k, 0.085, 0.10)
+
+    # 살짝의 공간감 + 은은한 반짝임 잔향
+    delay = int(0.021 * SR)
+    left = left + 0.22 * np.roll(right, delay)
+    right = right + 0.22 * np.roll(left, -delay)
+    left = high_shelf(left, 3200, 3.6)
+    right = high_shelf(right, 3200, 3.6)
+
+    pad = bright_noise(n) * np.exp(-np.arange(n) / SR * 2.6) * 0.012
+    left += pad
+    right += np.roll(pad, 30)
+
+    tail = int(0.14 * SR)
+    fade = np.linspace(1, 0, tail) ** 1.4
+    left[-tail:] *= fade
+    right[-tail:] *= fade
+    return stereo(left, right)
 
 
 def sfx_win() -> np.ndarray:
@@ -396,8 +481,8 @@ def main() -> None:
     print("🐾 동물 진화 2048 사운드 생성")
     write_mp3(normalize(build_bgm(), 0.60), "bgm.mp3", bitrate="160k")
     write_mp3(normalize(sfx_slide(), 0.46), "slide.mp3", bitrate="128k")
-    write_mp3(normalize(sfx_merge(), 0.64), "merge.mp3", bitrate="128k")
-    write_mp3(normalize(sfx_evolve(), 0.66), "evolve.mp3", bitrate="128k")
+    write_mp3(normalize(sfx_merge(), 0.66), "merge.mp3", bitrate="160k")
+    write_mp3(normalize(sfx_evolve(), 0.68), "evolve.mp3", bitrate="160k")
     write_mp3(normalize(sfx_win(), 0.62), "win.mp3", bitrate="128k")
     print(f"  → {OUT}")
 

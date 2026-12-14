@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 
 from playwright.sync_api import sync_playwright
@@ -19,6 +20,160 @@ from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 URL = "file://" + os.path.join(ROOT, "index.html")
 FAILS: list[str] = []
+
+
+# 타일 이동·합체 연출을 프레임 단위로 기록하는 도우미 (페이지에 설치)
+RECORDER_JS = """
+() => {
+  window.__animStart = function (ms) {
+    const frames = [];
+    const t0 = performance.now();
+    window.__animFrames = frames;
+    window.__animT0 = t0;
+    window.__pressRel = null;
+    function sample() {
+      const now = performance.now();
+      const tiles = {};
+      document.querySelectorAll('#tiles .tile').forEach(function (el) {
+        const inner = el.querySelector('.tile-inner');
+        const cs = getComputedStyle(el);
+        const mm = new DOMMatrix(cs.transform === 'none' ? '' : cs.transform);
+        const ics = inner ? getComputedStyle(inner) : null;
+        const im = ics ? new DOMMatrix(ics.transform === 'none' ? '' : ics.transform) : null;
+        tiles[el.dataset.id] = {
+          x: Math.round(mm.m41 * 100) / 100,
+          y: Math.round(mm.m42 * 100) / 100,
+          cls: el.className,
+          scale: im ? Math.round(Math.hypot(im.a, im.b) * 1000) / 1000 : 1,
+          op: ics ? Number(ics.opacity) : 1,
+          ghost: el.classList.contains('ghost'),
+          isNew: el.classList.contains('new'),
+          merging: el.classList.contains('merging'),
+          pop: el.classList.contains('pop')
+        };
+      });
+      frames.push({
+        t: now - t0,
+        tiles: tiles,
+        ghosts: document.querySelectorAll('#tiles .tile.ghost').length
+      });
+      if (now - t0 < ms) requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  };
+}
+"""
+
+
+def install_recorder(page):
+    page.evaluate(RECORDER_JS)
+
+
+def matrix_xy(tf: str) -> tuple[float, float]:
+    if not tf or tf == "none":
+        return (0.0, 0.0)
+    nums = [float(v) for v in re.findall(r"-?\d+\.?\d*(?:e-?\d+)?", tf)]
+    if len(nums) < 6:
+        return (0.0, 0.0)
+    return (nums[4], nums[5])
+
+
+def record_move(page, key: str, ms: int) -> dict:
+    """키를 누르고 ms 동안 화면을 프레임 단위로 기록한다.
+
+    누른 시각도 페이지 안에서 재어 같은 시계로 비교한다(원격 지연 영향 없음)."""
+    page.evaluate("(ms) => window.__animStart(ms)", ms)
+    page.wait_for_timeout(20)
+    page.evaluate(
+        "(key) => { window.__pressRel = performance.now() - window.__animT0;"
+        " window.dispatchEvent(new KeyboardEvent('keydown', { key: key, bubbles: true })); }",
+        key,
+    )
+    page.wait_for_timeout(ms + 220)
+    frames = page.evaluate("() => window.__animFrames")
+    press_rel = page.evaluate("() => window.__pressRel") or 0.0
+
+    out = {
+        "frames_data": frames,
+        "press_rel": press_rel,
+        "ghost_peak": max((f["ghosts"] for f in frames), default=0),
+        "ghost_after": frames[-1]["ghosts"] if frames else -1,
+        "merge_hidden": False,
+        "merge_pop": None,
+        "new_delay": False,
+    }
+
+    # 합체 결과가 미끄러지는 동안 scale 0 으로 숨었는지
+    out["merge_hidden"] = any(
+        t["merging"] and t["scale"] < 0.05 and t["op"] < 0.1
+        for f in frames for t in f["tiles"].values()
+    )
+    peaks = [t["scale"] for f in frames for t in f["tiles"].values() if t["pop"]]
+    if peaks:
+        out["merge_pop"] = max(peaks)
+
+    # 새 타일은 착지(100ms) 전에는 보이지 않고, 뒤에 나타난다
+    born = [(f["t"], t["scale"]) for f in frames for t in f["tiles"].values() if t["isNew"]]
+    if born:
+        early = [s for (tm, s) in born if tm < 70]
+        late = [s for (tm, s) in born if tm > 280]
+        out["new_delay"] = bool(early) and max(early) < 0.3 and bool(late) and max(late) > 0.9
+
+    # 착지 뒤 타일이 모두 제 칸에 있는지
+    nodes = page.evaluate("() => __animal2048.tileNodes()")
+    out["final_ok"] = all(
+        abs(matrix_xy(n["tf"])[0] - n["ex"]) <= 0.6 and abs(matrix_xy(n["tf"])[1] - n["ey"]) <= 0.6
+        for n in nodes
+    )
+    return out
+
+
+def slide_track(rec: dict):
+    """가장 크게 움직인 타일의 이동 궤적을 뽑는다."""
+    frames = rec["frames_data"]
+    if not frames:
+        return None
+    first, last = frames[0], frames[-1]
+    best = None
+    for tid, t0 in first["tiles"].items():
+        t1 = last["tiles"].get(tid)
+        if not t1:
+            continue
+        dx, dy = abs(t1["x"] - t0["x"]), abs(t1["y"] - t0["y"])
+        if max(dx, dy) < 1:
+            continue
+        axis = "x" if dx >= dy else "y"
+        start, end = t0[axis], t1[axis]
+        span = abs(end - start)
+        between, vals = [], []
+        first_ms = land_ms = None
+        for f in frames:
+            t = f["tiles"].get(tid)
+            if not t:
+                continue
+            v = t[axis]
+            vals.append(v)
+            if first_ms is None and abs(v - start) > 1:
+                first_ms = f["t"]
+            if land_ms is None and abs(v - end) <= 0.6:
+                land_ms = f["t"]
+            if 0.06 < abs(v - start) / span < 0.94:
+                between.append(f["t"])
+        if first_ms is None:
+            continue
+        direction = 1 if end > start else -1
+        moving = [v for v in vals if abs(v - start) > 0.6 and abs(v - end) > 0.6]
+        monotonic = all((b - a) * direction >= -0.7 for a, b in zip(moving, moving[1:]))
+        cand = {
+            "axis": axis, "start": start, "end": end, "between": between,
+            "first_ms": first_ms, "land_ms": land_ms if land_ms is not None else -1,
+            "react_ms": first_ms - rec["press_rel"],
+            "duration_ms": (land_ms - first_ms) if land_ms is not None else -1,
+            "monotonic": monotonic, "span": span,
+        }
+        if best is None or span > best["span"]:
+            best = cand
+    return best
 
 
 def ok(cond, msg):
@@ -46,8 +201,8 @@ def set_board(page, rows, score=0):
 
 def main() -> None:
     errors: list[str] = []
-    launch = dict(args=["--disable-gpu", "--single-process", "--no-zygote",
-                        "--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required"])
+    launch = dict(args=["--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage",
+                        "--autoplay-policy=no-user-gesture-required"])
     with sync_playwright() as p:
         b = p.chromium.launch(**launch)
         ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2,
@@ -78,6 +233,34 @@ def main() -> None:
         ok(g[0][0] == 4, f"2+2 → 4 (왼쪽 위: {g[0][0]})")
         ok(state(page)["score"] == 4, f"점수 +4 (실제 {state(page)['score']})")
         ok(state(page)["domTiles"] == 2, "합체 후 새 타일 1개 등장")
+
+        print("\n[2b] 오리지널 2048 식 미끄러짐 연출")
+        install_recorder(page)
+        # 타일 DOM 은 계속 살아 있고, transform 이 100ms 동안 부드럽게 이동한다
+        set_board(page, [[0, 0, 0, 2], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 2, 0]])
+        rec = record_move(page, "ArrowLeft", 420)
+        track = slide_track(rec)
+        if track is None:
+            ok(False, "미끄러지는 타일을 찾지 못함")
+        else:
+            ok(len(track["between"]) >= 3,
+               f"목적지까지 중간 위치를 거치며 미끄러짐 (중간 프레임 {len(track['between'])}개)")
+            ok(track["react_ms"] <= 50, f"누른 직후 바로 출발 ({track['react_ms']:.0f}ms)")
+            ok(70 <= track["duration_ms"] <= 140,
+               f"약 100ms 동안 미끄러진 뒤 착지 ({track['duration_ms']:.0f}ms)")
+            ok(track["monotonic"], "중간에 튀지 않고 한 방향으로 이동")
+        ok(rec["final_ok"], "착지 뒤 모든 타일이 칸에 정확히 맞음")
+
+        print("\n[2c] 합체 연출 — 결과 타일은 착지 뒤에 팝")
+        set_board(page, [[2, 2, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]])
+        rec = record_move(page, "ArrowLeft", 480)
+        ok(rec["ghost_peak"] == 1, f"미끄러지는 동안 흡수된 타일이 유령으로 남음 ({rec['ghost_peak']})")
+        ok(rec["ghost_after"] == 0, f"착지 뒤 유령 타일 제거 ({rec['ghost_after']})")
+        ok(rec["merge_hidden"], "합체 결과 타일은 미끄러지는 동안 보이지 않음 (scale 0)")
+        ok(rec["merge_pop"] is not None and rec["merge_pop"] > 1.1,
+           f"착지 뒤 팝으로 커졌다가 자리잡음 (peak scale {rec['merge_pop'] or 0:.2f})")
+        ok(rec["new_delay"], "새 타일은 착지 뒤에 나타남")
+        ok(rec["final_ok"], "착지 뒤 타일이 모두 칸에 정확히 맞음")
 
         print("\n[3] 되돌리기")
         page.click("#btnUndo")
@@ -158,6 +341,33 @@ def main() -> None:
             page.wait_for_timeout(300)
         ok(state(page)["size"] == 4, "4×4 로 복귀")
 
+        print("\n[8b] 화면 크기가 바뀌어도 타일이 제 칸에")
+        set_board(page, [[2, 4, 0, 0], [0, 8, 0, 0], [0, 0, 16, 0], [0, 0, 0, 32]])
+        page.set_viewport_size({"width": 430, "height": 932})
+        page.wait_for_timeout(320)
+        nodes = page.evaluate("() => __animal2048.tileNodes()")
+        mis = [n for n in nodes
+               if abs(matrix_xy(n["tf"])[0] - n["ex"]) > 0.6 or abs(matrix_xy(n["tf"])[1] - n["ey"]) > 0.6]
+        ok(not mis and len(nodes) == 5, f"화면이 커져도 타일이 칸에 맞음 (어긋남 {len(mis)}, 타일 {len(nodes)})")
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_timeout(320)
+        nodes = page.evaluate("() => __animal2048.tileNodes()")
+        mis = [n for n in nodes
+               if abs(matrix_xy(n["tf"])[0] - n["ex"]) > 0.6 or abs(matrix_xy(n["tf"])[1] - n["ey"]) > 0.6]
+        ok(not mis, f"다시 좁혀도 타일이 칸에 맞음 (어긋남 {len(mis)})")
+
+        print("\n[8c] 미끄러지는 중에 되돌리기")
+        set_board(page, [[2, 2, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]])
+        page.evaluate("() => { const t = performance.now(); window.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft'})); window.__undoAt = performance.now(); __animal2048.undo(); }")
+        page.wait_for_timeout(340)
+        s = state(page)
+        nodes = page.evaluate("() => __animal2048.tileNodes()")
+        mis = [n for n in nodes
+               if abs(matrix_xy(n["tf"])[0] - n["ex"]) > 0.6 or abs(matrix_xy(n["tf"])[1] - n["ey"]) > 0.6]
+        ok(s["score"] == 0 and sorted(t["value"] for t in s["tiles"]) == [2, 2], "연출 중 되돌리면 판이 원래대로")
+        ok(s["ghosts"] == 0 and not mis, f"되돌린 뒤 유령·어긋남 없음 (유령 {s['ghosts']}, 어긋남 {len(mis)})")
+        ok(not [n for n in nodes if " merging" in n["cls"] or " new" in n["cls"]], "되돌린 타일이 숨은 채 남지 않음")
+
         print("\n[9] 소리")
         page.click("#board", position={"x": 30, "y": 30})
         page.wait_for_timeout(600)
@@ -174,6 +384,17 @@ def main() -> None:
         c = page.evaluate("() => __animal2048.counters()")
         ok(c["slide"] >= 1, f"미끄러짐 효과음 재생 카운트 ({c['slide']})")
         ok(c["merge"] >= 1, f"합체 효과음 재생 카운트 ({c['merge']})")
+        last = page.evaluate("() => __animal2048.lastSfx()") or {}
+        ok(last.get("name") == "merge" and not last.get("error"), f"합체음이 실제로 재생 시작 ({last})")
+        ok(last.get("paused") is False, "합체음 재생 중 (일시정지 아님)")
+        ok(0.95 <= float(last.get("rate") or 0) <= 1.4, f"합체음 재생 속도 {last.get('rate'):.2f}")
+        # 큰 동물이 합쳐질수록 음이 더 높아진다 (신나게)
+        set_board(page, [[8, 8, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]])
+        page.evaluate("() => { window.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft'})); }")
+        page.wait_for_timeout(320)
+        big = page.evaluate("() => __animal2048.lastSfx()") or {}
+        ok(big.get("name") == "merge" and float(big.get("rate") or 0) > 1.05,
+           f"큰 합체는 더 높은 음으로 ({big.get('rate', 0):.2f}배)")
         page.click("#btnSfx")
         page.wait_for_timeout(100)
         before = page.evaluate("() => __animal2048.counters().merge")
@@ -215,6 +436,28 @@ def main() -> None:
         ok(s["domTiles"] == len(s["tiles"]), f"빠르게 눌러도 타일 수 일치 ({s['domTiles']} / {len(s['tiles'])})")
         ok(page.locator("#tiles .tile").count() == len(s["tiles"]), "화면 타일 수 일치")
         ok(s["score"] >= 0 and not errors, f"연타 중 오류 없음 ({errors[:2]})")
+
+        print("\n[11b] 빠른 연타 중에도 타일이 어긋나지 않음")
+        page.evaluate("() => __animal2048.newGame(4)")
+        page.wait_for_timeout(200)
+        for k in ["ArrowLeft", "ArrowDown", "ArrowRight", "ArrowUp"] * 2:
+            page.keyboard.press(k)
+            page.wait_for_timeout(45)
+        page.wait_for_timeout(340)
+        s = state(page)
+        nodes = page.evaluate("() => __animal2048.tileNodes()")
+        misaligned = [
+            n for n in nodes
+            if abs(matrix_xy(n["tf"])[0] - n["ex"]) > 0.6 or abs(matrix_xy(n["tf"])[1] - n["ey"]) > 0.6
+        ]
+        ok(not misaligned, f"연타 뒤 모든 타일이 제 칸에 있음 (어긋남 {len(misaligned)}개)")
+        ok(not [n for n in nodes if " merging" in n["cls"]], "연타 뒤 숨은 채 남은 타일 없음")
+        ok(s["ghosts"] == 0, f"연타 뒤 유령 타일 없음 ({s['ghosts']})")
+        ok(s["domTiles"] == len(s["tiles"]), f"연타 뒤 타일 수 일치 ({s['domTiles']} / {len(s['tiles'])})")
+        ok(page.locator("#tiles .tile").count() == len(s["tiles"]), "연타 뒤 화면 타일 수 일치")
+        # 연타 직후에도 상태와 화면의 값이 같다
+        grid = board_values(page)
+        ok({t["value"] for t in s["tiles"]} == {n["value"] for n in nodes}, "타일 값이 상태와 화면에서 같음")
 
         print("\n[12] 오류·외부 요청 없음")
         ok(not errors, f"콘솔 오류 없음 ({errors[:3]})")

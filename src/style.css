@@ -197,13 +197,23 @@ h1 {
     inset 0 -2px 0 rgba(255, 255, 255, .45);
 }
 .tiles { position: absolute; inset: 0; }
+
+/* 타일 한 장 — 오리지널 2048 과 같은 100ms ease-in-out 미끄러짐 */
 .tile {
   position: absolute;
   left: 0; top: 0;
-  transition: transform .135s cubic-bezier(.2, .86, .32, 1);
+  z-index: 2;
+  transition: transform 100ms ease-in-out;
   will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 .tiles.noanim .tile { transition: none; }
+/* 합체에 흡수되어 사라질 타일: 결과 타일 아래에서 함께 미끄러진다 */
+.tile.ghost { z-index: 1; }
+/* 합체 결과: 미끄러지는 동안 숨고, 착지 순간 팝 */
+.tile.merging { z-index: 3; }
+.tile.merging .tile-inner { transform: scale(0); opacity: 0; }
 
 .tile-inner {
   position: absolute;
@@ -254,28 +264,19 @@ h1 {
 }
 
 /* 등장·합체·소멸 */
-.tile.spawn .tile-inner { animation: spawnIn .26s cubic-bezier(.2, 1.5, .45, 1) both; }
-@keyframes spawnIn {
-  0% { transform: scale(.3); opacity: .2; }
-  60% { transform: scale(1.09); opacity: 1; }
-  100% { transform: scale(1); opacity: 1; }
-}
-.tile.pop .tile-inner { animation: pop .34s cubic-bezier(.3, 1.7, .45, 1); }
+.tile.pop .tile-inner { animation: pop 200ms ease; }
 @keyframes pop {
-  0% { transform: scale(1); }
-  38% { transform: scale(1.19) rotate(-2.4deg); }
-  70% { transform: scale(.97) rotate(1.2deg); }
+  0% { transform: scale(0); }
+  50% { transform: scale(1.2) rotate(-1.5deg); }
   100% { transform: scale(1) rotate(0); }
 }
-.tile.gone {
-  transition: opacity .13s ease;
-  opacity: 0;
-  pointer-events: none;
+.tile.new .tile-inner {
+  animation: appear 200ms ease 100ms;
+  animation-fill-mode: backwards;
 }
-.tile.gone .tile-inner { animation: vanish .13s ease-out both; }
-@keyframes vanish {
-  0% { transform: scale(1); }
-  100% { transform: scale(1.22); opacity: 0; }
+@keyframes appear {
+  0% { transform: scale(0); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
 }
 
 /* 2048·4096 반짝임 */

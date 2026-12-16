@@ -507,22 +507,26 @@ h1 {
 .howto b { color: #6B4E33; }
 
 /* ── 토스트 ───────────────────────────────────────────────── */
+/* 판 위에 겹치면 타일을 가리므로, 화면 맨 위 띠(제목 줄)에 띄운다 */
 .toast {
-  position: absolute;
+  position: fixed;
   left: 50%;
-  top: 12px;
-  transform: translate(-50%, -16px);
-  padding: 7px 13px;
+  top: calc(max(6px, env(safe-area-inset-top)) + 4px);
+  transform: translate(-50%, -12px);
+  padding: 6px 14px;
   border-radius: 999px;
-  background: rgba(255, 253, 246, .96);
+  background: rgba(255, 253, 246, .97);
   box-shadow: 0 4px 0 rgba(222, 190, 152, .8), 0 10px 18px rgba(120, 84, 52, .2);
   font-family: Jua, Pretendard, sans-serif;
   font-size: 13px;
   color: #7A4E22;
   white-space: nowrap;
+  max-width: calc(100vw - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
   opacity: 0;
   pointer-events: none;
-  z-index: 15;
+  z-index: 40;
   transition: opacity .22s ease, transform .28s cubic-bezier(.2, 1.4, .4, 1);
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }

@@ -263,7 +263,9 @@
       el.countdown.hidden = true;
       G.lock(true);
       el.forfeit.hidden = true;
-      el.leave.hidden = false;
+      /* 결과 카드에 '다시 대전하기·나가기'가 있으니 아래 버튼줄은 감춘다 (나가기 중복 방지) */
+      el.leave.hidden = true;
+      el.actions.hidden = true;
       if (el.pad) el.pad.hidden = true;
       renderResult();
       G.fit();

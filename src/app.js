@@ -170,6 +170,17 @@
           lastSfx = { name: name, rate: a.playbackRate, at: a.currentTime, paused: a.paused };
         }).catch(function (err) {
           lastSfx = { name: name, error: String(err && err.name || err) };
+          /* 첫 탭에서 unlockAudio 의 무음 깨우기가 같은 요소를 잠깐 멈추면
+           * 그 소리만 AbortError 로 씹힌다 → 한 번만 다시 튼다 */
+          if (err && err.name === 'AbortError') {
+            setTimeout(function () {
+              try {
+                a.currentTime = 0;
+                var q = a.play();
+                if (q && q.catch) q.catch(function () {});
+              } catch (e) {}
+            }, 90);
+          }
         });
       }
     } catch (e) {}
@@ -367,7 +378,7 @@
         '<div class="mini" style="--c1:' + a.c1 + ';--c2:' + a.c2 + ';--c3:' + a.c3 + '">' +
         ART.face(v) + (got ? '' : '<span class="q">?</span>') +
         '</div>' +
-        '<div class="lbl">' + (got ? a.name : '???') + '</div>' +
+        '<div class="lbl">' + (got ? (a.short || a.name) : '???') + '</div>' +
         '</div>';
     });
     dexListEl.innerHTML = html;

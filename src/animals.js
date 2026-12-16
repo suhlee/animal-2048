@@ -50,6 +50,7 @@
     },
     8: {
       name: '아기 고양이',
+      short: '고양이',
       c1: '#FFF1DE', c2: '#FFD9A8', c3: '#E2AE74',
       art:
         '<path d="M30 36 24 10l23 17z" fill="#FFD7A3" stroke="#EDB87F" stroke-width="1.6" stroke-linejoin="round"/>' +

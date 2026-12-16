@@ -517,22 +517,26 @@ h1 {
 .howto b { color: #6B4E33; }
 
 /* ── 토스트 ───────────────────────────────────────────────── */
+/* 판 위에 겹치면 타일을 가리므로, 화면 맨 위 띠(제목 줄)에 띄운다 */
 .toast {
-  position: absolute;
+  position: fixed;
   left: 50%;
-  top: 12px;
-  transform: translate(-50%, -16px);
-  padding: 7px 13px;
+  top: calc(max(6px, env(safe-area-inset-top)) + 4px);
+  transform: translate(-50%, -12px);
+  padding: 6px 14px;
   border-radius: 999px;
-  background: rgba(255, 253, 246, .96);
+  background: rgba(255, 253, 246, .97);
   box-shadow: 0 4px 0 rgba(222, 190, 152, .8), 0 10px 18px rgba(120, 84, 52, .2);
   font-family: Jua, Pretendard, sans-serif;
   font-size: 13px;
   color: #7A4E22;
   white-space: nowrap;
+  max-width: calc(100vw - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
   opacity: 0;
   pointer-events: none;
-  z-index: 15;
+  z-index: 40;
   transition: opacity .22s ease, transform .28s cubic-bezier(.2, 1.4, .4, 1);
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -1037,7 +1041,6 @@ body.duel-mode .actions:not(.duel-acts) { display: none; }
           <div class="grid" id="grid"></div>
           <div class="tiles" id="tiles"></div>
         </div>
-        <div class="toast" id="toast" role="status" aria-live="polite"></div>
         <div class="overlay" id="overlay" hidden></div>
         <div class="countdown" id="countdown" hidden>
           <div class="cd-num" id="cdNum">3</div>
@@ -1118,6 +1121,9 @@ body.duel-mode .actions:not(.duel-acts) { display: none; }
   </main>
 
 </div>
+
+<!-- 알림 띠: 판 위가 아니라 화면 맨 위에 떠서 타일을 가리지 않는다 -->
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 /* 빌드: tools/build.py — src/ 를 고친 뒤 다시 빌드하세요. */
@@ -1471,6 +1477,7 @@ body.duel-mode .actions:not(.duel-acts) { display: none; }
     },
     8: {
       name: '아기 고양이',
+      short: '고양이',
       c1: '#FFF1DE', c2: '#FFD9A8', c3: '#E2AE74',
       art:
         '<path d="M30 36 24 10l23 17z" fill="#FFD7A3" stroke="#EDB87F" stroke-width="1.6" stroke-linejoin="round"/>' +
@@ -1879,6 +1886,17 @@ body.duel-mode .actions:not(.duel-acts) { display: none; }
           lastSfx = { name: name, rate: a.playbackRate, at: a.currentTime, paused: a.paused };
         }).catch(function (err) {
           lastSfx = { name: name, error: String(err && err.name || err) };
+          /* 첫 탭에서 unlockAudio 의 무음 깨우기가 같은 요소를 잠깐 멈추면
+           * 그 소리만 AbortError 로 씹힌다 → 한 번만 다시 튼다 */
+          if (err && err.name === 'AbortError') {
+            setTimeout(function () {
+              try {
+                a.currentTime = 0;
+                var q = a.play();
+                if (q && q.catch) q.catch(function () {});
+              } catch (e) {}
+            }, 90);
+          }
         });
       }
     } catch (e) {}
@@ -2076,7 +2094,7 @@ body.duel-mode .actions:not(.duel-acts) { display: none; }
         '<div class="mini" style="--c1:' + a.c1 + ';--c2:' + a.c2 + ';--c3:' + a.c3 + '">' +
         ART.face(v) + (got ? '' : '<span class="q">?</span>') +
         '</div>' +
-        '<div class="lbl">' + (got ? a.name : '???') + '</div>' +
+        '<div class="lbl">' + (got ? (a.short || a.name) : '???') + '</div>' +
         '</div>';
     });
     dexListEl.innerHTML = html;
@@ -3020,7 +3038,9 @@ body.duel-mode .actions:not(.duel-acts) { display: none; }
       el.countdown.hidden = true;
       G.lock(true);
       el.forfeit.hidden = true;
-      el.leave.hidden = false;
+      /* 결과 카드에 '다시 대전하기·나가기'가 있으니 아래 버튼줄은 감춘다 (나가기 중복 방지) */
+      el.leave.hidden = true;
+      el.actions.hidden = true;
       if (el.pad) el.pad.hidden = true;
       renderResult();
       G.fit();
